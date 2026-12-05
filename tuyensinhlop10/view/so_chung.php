@@ -23,12 +23,21 @@ if (isset($_POST['save']) && !in_array($page, ['tracuu', 'thongke'], true)) {
             tb('Cập nhật phân công chấm thi thành công.');
         } elseif ($page === 'chamthi' && ($_POST['act'] ?? '') === 'cancel') {
             tb('Xóa phân công chấm thi thành công.');
+        } elseif ($page === 'congbo' && ($_POST['act'] ?? '') === 'publish') {
+            tb('Đã công bố kết quả xét tuyển.');
         } else {
             tb('Đã lưu thao tác thành công.');
         }
     } catch (Throwable $e) {
         error_log($e->getMessage());
-        tb($e instanceof mysqli_sql_exception ? 'Không thể lưu: kiểm tra dữ liệu trùng, ràng buộc hoặc thông tin đang được sử dụng.' : $e->getMessage());
+        $schoolMissing = $page === 'diemthi' && ($_POST['act'] ?? 'save') === 'save' &&
+            !array_key_exists('school', $_POST) && $e->getMessage() === 'Vui lòng chọn trường THPT.';
+        if (!$schoolMissing) {
+            $publishingFailed = $page === 'congbo' && ($_POST['act'] ?? '') === 'publish' && $e instanceof mysqli_sql_exception;
+            tb($publishingFailed
+                ? 'Không thể công bố kết quả. Kết quả vẫn chưa được công bố; vui lòng thực hiện lại thao tác.'
+                : ($e instanceof mysqli_sql_exception ? 'Không thể lưu: kiểm tra dữ liệu trùng, ràng buộc hoặc thông tin đang được sử dụng.' : $e->getMessage()));
+        }
     }
 }
 if (in_array($page, ['rade', 'coithi', 'chamthi', 'hdpk'], true)) {

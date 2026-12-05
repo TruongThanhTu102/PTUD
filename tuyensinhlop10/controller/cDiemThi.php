@@ -44,4 +44,14 @@ class clsCDiemThi
         $p = new clsMDiemThi();
         return $p->selectHoSoDuThi($maKy);
     }
+    public function readCSV($file)
+    {
+        $p = new clsMDiemThi();
+        return $p->readCSV($file);
+    }
+    public function processCSV($ky, $rows, $preview = true)
+    {
+        $p = new clsMDiemThi();
+        return $p->processCSV($ky, $rows, $preview);
+    }
 }

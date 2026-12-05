@@ -8,10 +8,19 @@ class clsCNhapDiem
         $p = new clsMNhapDiem();
         return $p->save($page, $data, $ky);
     }
-    // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getBaiThi($maKy, $maNhanSu)
+    public function getMonThi($maKy, $maNhanSu)
     {
         $p = new clsMNhapDiem();
-        return $p->selectBaiThi($maKy, $maNhanSu);
+        return $p->selectMonThi($maKy, $maNhanSu);
+    }
+    public function getPhongThi($maKy, $maNhanSu, $maMonThi)
+    {
+        $p = new clsMNhapDiem();
+        return $p->selectPhongThi($maKy, $maNhanSu, $maMonThi);
+    }
+    public function getBaiThi($maKy, $maNhanSu, $maMonThi, $maPhongThi)
+    {
+        $p = new clsMNhapDiem();
+        return $p->selectBaiThi($maKy, $maNhanSu, $maMonThi, $maPhongThi);
     }
 }

@@ -20,4 +20,9 @@ class clsCPhach
         $p = new clsMPhach();
         return $p->selectMonThi($maKy);
     }
+    public function getPhachTheoSo($maKy, $maPhach)
+    {
+        $p = new clsMPhach();
+        return $p->selectPhachTheoSo($maKy, $maPhach);
+    }
 }

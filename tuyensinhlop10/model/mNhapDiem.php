@@ -21,26 +21,57 @@ class clsMNhapDiem
             switch ($page) {
                 case 'nhapdiem':
                     $dem = 0;
-                    if (!is_array($data['scores'] ?? null)) throw new Exception('Chưa nhập điểm.');
+                    $subject = $data['subject'] ?? '';
+                    $room = $data['room'] ?? '';
+                    if (!is_string($subject) || trim($subject) === '' || !is_string($room) || trim($room) === '') {
+                        throw new Exception('Chọn môn thi và phòng thi.');
+                    }
+                    $subject = q($c, trim($subject));
+                    $room = q($c, trim($room));
+                    $assignedRoom = $c->query("SELECT b.maBaiThi
+                       FROM BaiThi b
+                       JOIN PhamViCham v ON v.maBaiThi=b.maBaiThi
+                       JOIN PhanCong p ON p.maPhanCong=v.maPhanCong AND p.maMonThi=b.maMonThi AND p.maKyTuyenSinh=b.maKyTuyenSinh
+                       JOIN HoiDong h USING(maHoiDong)
+                       JOIN KyTuyenSinh k ON k.maKyTuyenSinh=b.maKyTuyenSinh
+                       WHERE b.maKyTuyenSinh=$k AND b.maMonThi=$subject AND b.maPhongThi=$room
+                         AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy'
+                         AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'
+                         AND k.trangThaiCongBoDiem=0
+                       LIMIT 1 FOR UPDATE");
+                    if (!$assignedRoom->num_rows) {
+                        throw new Exception('Phòng thi không thuộc phạm vi được phân công.');
+                    }
+                    if (!is_array($data['scores'] ?? null)) {
+                        throw new Exception('Chưa nhập điểm.');
+                    }
                     foreach ($data['scores'] as $paper => $score) {
+                        if (!is_string($score) && !is_numeric($score)) {
+                            throw new Exception('Điểm thi không hợp lệ. Vui lòng kiểm tra và nhập lại.');
+                        }
+                        $score = trim((string)$score);
                         if ($score === '') {
                             continue;
                         }
-                        if (!is_numeric($score) || $score < 0 || $score > 10) {
-                            throw new Exception('Điểm phải từ 0 đến 10.');
+                        if (!preg_match('/^(?:0|[1-9]\d?)(?:\.\d{1,2})?$/', $score) || (float)$score > 10) {
+                            throw new Exception('Điểm thi không hợp lệ. Vui lòng kiểm tra và nhập lại.');
                         }
                         $id = q($c, $paper);
-                        $score = q($c, $score);
+                        $scoreSql = q($c, $score);
                         $r = $c->query("SELECT b.maBaiThi FROM BaiThi b
-                       JOIN KyTuyenSinh k USING(maKyTuyenSinh)
-                       JOIN PhamViCham v USING(maBaiThi)
+                       JOIN PhamViCham v ON v.maBaiThi=b.maBaiThi
                        JOIN PhanCong p ON p.maPhanCong=v.maPhanCong AND p.maMonThi=b.maMonThi AND p.maKyTuyenSinh=b.maKyTuyenSinh
                        JOIN HoiDong h USING(maHoiDong)
-                       WHERE b.maBaiThi=$id AND b.maKyTuyenSinh=$k AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi' AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy' AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động' AND k.trangThaiCongBoDiem=0 FOR UPDATE");
+                       JOIN KyTuyenSinh k ON k.maKyTuyenSinh=b.maKyTuyenSinh
+                       WHERE b.maBaiThi=$id AND b.maKyTuyenSinh=$k AND b.maMonThi=$subject AND b.maPhongThi=$room
+                         AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi'
+                         AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy'
+                         AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'
+                         AND k.trangThaiCongBoDiem=0 FOR UPDATE");
                         if (!$r->num_rows) {
-                            throw new Exception('Ngoài phạm vi hoặc điểm đã công bố.');
+                            throw new Exception('Bài thi không thuộc phạm vi chấm được phân công.');
                         }
-                        $c->query("UPDATE BaiThi SET diemSo=$score,trangThai='Đã chấm' WHERE maBaiThi=$id");
+                        $c->query("UPDATE BaiThi SET diemSo=$scoreSql,trangThai='Đã chấm' WHERE maBaiThi=$id");
                         $dem++;
                     }
                     if ($dem === 0) throw new Exception('Chưa nhập điểm.');
@@ -65,20 +96,76 @@ class clsMNhapDiem
         }
     }
     // Truy vấn danh sách hoặc thông tin cần hiển thị.
-    public function selectBaiThi($maKy, $maNhanSu)
+    public function selectMonThi($maKy, $maNhanSu)
     {
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $k = q($con, $maKy);
         $ns = q($con, $maNhanSu);
-        $sql = "SELECT DISTINCT b.maBaiThi,b.maPhach,b.maMonThi,b.maPhongThi,b.diemSo
+        $sql = "SELECT DISTINCT m.maMonThi,m.tenMonThi
                 FROM BaiThi b
-                JOIN PhamViCham v USING(maBaiThi)
+                JOIN PhamViCham v ON v.maBaiThi=b.maBaiThi
                 JOIN PhanCong p ON p.maPhanCong=v.maPhanCong AND p.maMonThi=b.maMonThi AND p.maKyTuyenSinh=b.maKyTuyenSinh
                 JOIN HoiDong h USING(maHoiDong)
-                WHERE b.maKyTuyenSinh=$k AND b.maPhach IS NOT NULL AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy' AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'";
+                JOIN KyTuyenSinh k ON k.maKyTuyenSinh=b.maKyTuyenSinh
+                JOIN MonThi m ON m.maMonThi=b.maMonThi
+                WHERE b.maKyTuyenSinh=$k AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy'
+                  AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi'
+                  AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'
+                  AND k.trangThaiCongBoDiem=0
+                ORDER BY m.tenMonThi";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;
     }
+    // Danh sách phòng chỉ gồm những phòng có bài thi trong phạm vi được giao.
+    public function selectPhongThi($maKy, $maNhanSu, $maMonThi)
+    {
+        $p = new clsKetNoi();
+        $con = $p->moketnoi();
+        $k = q($con, $maKy);
+        $ns = q($con, $maNhanSu);
+        $subject = q($con, $maMonThi);
+        $sql = "SELECT DISTINCT b.maPhongThi
+                FROM BaiThi b
+                JOIN PhamViCham v ON v.maBaiThi=b.maBaiThi
+                JOIN PhanCong p ON p.maPhanCong=v.maPhanCong AND p.maMonThi=b.maMonThi AND p.maKyTuyenSinh=b.maKyTuyenSinh
+                JOIN HoiDong h USING(maHoiDong)
+                JOIN KyTuyenSinh k ON k.maKyTuyenSinh=b.maKyTuyenSinh
+                WHERE b.maKyTuyenSinh=$k AND b.maMonThi=$subject AND p.maNhanSu=$ns
+                  AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi'
+                  AND p.trangThai<>'Đã hủy' AND h.loaiHoiDong='Chấm thi'
+                  AND h.trangThai='Đang hoạt động' AND k.trangThaiCongBoDiem=0
+                ORDER BY b.maPhongThi";
+        $re = $con->query($sql);
+        $p->dongketnoi($con);
+        return $re;
+    }
+    // Danh sách bài thi không kèm thông tin nhận dạng thí sinh.
+    public function selectBaiThi($maKy, $maNhanSu, $maMonThi, $maPhongThi)
+    {
+        $p = new clsKetNoi();
+        $con = $p->moketnoi();
+        $k = q($con, $maKy);
+        $ns = q($con, $maNhanSu);
+        $subject = q($con, $maMonThi);
+        $room = q($con, $maPhongThi);
+        $sql = "SELECT DISTINCT b.maBaiThi,b.maPhach,b.maMonThi,m.tenMonThi,b.maPhongThi,b.diemSo,b.trangThai
+                FROM BaiThi b
+                JOIN PhamViCham v ON v.maBaiThi=b.maBaiThi
+                JOIN PhanCong p ON p.maPhanCong=v.maPhanCong AND p.maMonThi=b.maMonThi AND p.maKyTuyenSinh=b.maKyTuyenSinh
+                JOIN HoiDong h USING(maHoiDong)
+                JOIN KyTuyenSinh k ON k.maKyTuyenSinh=b.maKyTuyenSinh
+                JOIN MonThi m ON m.maMonThi=b.maMonThi
+                WHERE b.maKyTuyenSinh=$k AND b.maMonThi=$subject AND b.maPhongThi=$room
+                  AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi'
+                  AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy'
+                  AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'
+                  AND k.trangThaiCongBoDiem=0
+                ORDER BY b.maPhach";
+        $re = $con->query($sql);
+        $p->dongketnoi($con);
+        return $re;
+    }
+
 }
