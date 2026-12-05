@@ -1,3 +1,0 @@
-ALTER TABLE ThiSinh
-    ADD COLUMN soThiSinh BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    ADD UNIQUE KEY uq_ThiSinh_soThiSinh (soThiSinh);
