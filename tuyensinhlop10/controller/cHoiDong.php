@@ -51,12 +51,6 @@ class clsCHoiDong
         return $p->selectPhongThi($maKy);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getBaiThi($maKy)
-    {
-        $p = new clsMHoiDong();
-        return $p->selectBaiThi($maKy);
-    }
-    // Gọi phương thức Model tương ứng và trả kết quả về View.
     public function getPhanCongPK($maKy)
     {
         $p = new clsMHoiDong();
