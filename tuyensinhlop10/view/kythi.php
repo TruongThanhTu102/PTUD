@@ -8,60 +8,57 @@ if (!defined('APP_ENTRY')) {
 include_once("controller/cKyTuyenSinh.php");
 $p = new clsCKyTuyenSinh();
 include("view/so_chung.php");
-$themKy = ($_GET['mode'] ?? '') === 'add';
+$themKy = !$soSaveSucceeded && ($_GET['mode'] ?? '') === 'add';
+$urlKyDanhSach = '?page=kythi' . ($ky === '' ? '' : '&ky=' . urlencode($ky));
 $xemKy = $ky !== '' && ($_GET['ky'] ?? '') === $ky;
 $r = !$themKy && $xemKy ? ($p->getID($ky)->fetch_assoc() ?: []) : [];
+$cacKy = $p->getAllKy()->fetch_all(MYSQLI_ASSOC);
+$namDeXuat = $cacKy ? (int)$cacKy[0]['namTuyenSinh'] + 1 : (int)date('Y');
+$duLieuNhap = $soSaveError !== '' && ($_POST['act'] ?? '') === 'save' ? array_filter($_POST, 'is_string') : [];
 ?>
 <div class="panel tablewrap">
     <div class="list-head">
         <h2>Danh sách kỳ tuyển sinh</h2>
-        <a class="btn" href="<?php echo $themKy ? '?page=kythi' : '?page=kythi&amp;mode=add#thiet-lap-ky'; ?>"><?php echo $themKy ? 'Đóng biểu mẫu' : 'Thêm kỳ tuyển sinh'; ?></a>
+        <a class="btn" href="<?php echo esc($urlKyDanhSach . '&mode=add'); ?>" aria-haspopup="dialog">Thêm kỳ tuyển sinh</a>
     </div>
-    <?php $kqBang = $p->getAllKy(); ?>
     <table>
-        <tr>
-            <th>Mã</th>
-            <th>Tên kỳ</th>
-            <th>Năm học</th>
-            <th>Trạng thái</th>
-        </tr>
-        <?php if (mysqli_num_rows($kqBang) == 0) { ?>
-            <tr>
-<td colspan="4" class="muted">Chưa có dữ liệu.</td>
-</tr>
-        <?php } while ($dong = mysqli_fetch_assoc($kqBang)) { ?>
-            <tr>
-                <td><?php echo esc($dong['maKyTuyenSinh'] ?? "—"); ?></td>
-                <td><?php echo esc($dong['tenKyTuyenSinh'] ?? "—"); ?></td>
-                <td><?php echo esc($dong['namHoc'] ?? "—"); ?></td>
-                <td><?php echo esc($dong['trangThai'] ?? "—"); ?></td>
-            </tr>
-        <?php } ?>
+        <thead><tr><th>Mã kỳ</th><th>Năm học</th><th>Trạng thái</th></tr></thead>
+        <tbody>
+            <?php if (!$cacKy) { ?><tr><td colspan="3" class="muted">Chưa có dữ liệu.</td></tr><?php } ?>
+            <?php foreach ($cacKy as $dong) { ?>
+                <tr>
+                    <td><?php echo esc($dong['maKyTuyenSinh']); ?></td>
+                    <td><?php echo esc(nhanNamHoc($dong)); ?></td>
+                    <td><?php echo esc($dong['trangThai']); ?></td>
+                </tr>
+            <?php } ?>
+        </tbody>
     </table>
 </div>
 
 <?php if ($themKy || $r) { ?>
-<form id="thiet-lap-ky" class="panel so-form" method="POST">
+<?php if ($themKy) { moHopThoai('thiet-lap-ky', 'Thêm kỳ tuyển sinh', $urlKyDanhSach); ?>
+    <?php if ($soSaveError !== '') tb($soSaveError); ?>
+<?php } ?>
+<form class="so-form<?php if (!$themKy) echo ' panel'; ?>" method="POST">
     <?php token(); ?>
     <input type="hidden" name="act" value="save">
-<?php echo '<h3>Thiết lập / cập nhật kỳ tuyển sinh</h3><p>Để tạo kỳ mới, bỏ trống mã kỳ.</p>'; ?>
-    <label>Mã kỳ
-        <input type="text" name="id" value="<?php echo esc($r['maKyTuyenSinh'] ?? ''); ?>">
-    </label>
-
-    <label>Tên kỳ
-        <input type="text" name="name" value="<?php echo esc($r['tenKyTuyenSinh'] ?? ''); ?>" required>
-    </label>
-
-    <label>Năm tuyển sinh
-        <input type="number" name="year" value="<?php echo esc($r['namTuyenSinh'] ?? 2027); ?>" step="any" required>
-    </label>
+    <?php if (!$themKy) { ?><h3>Cập nhật kỳ tuyển sinh</h3><?php } ?>
+    <?php if ($themKy) { ?>
+        <label>Năm tuyển sinh
+            <input type="number" name="year" value="<?php echo esc($duLieuNhap['year'] ?? ($namDeXuat <= 2100 ? $namDeXuat : '')); ?>" min="2000" max="2100" step="1" required>
+        </label>
+    <?php } else { ?>
+        <input type="hidden" name="id" value="<?php echo esc($r['maKyTuyenSinh']); ?>">
+        <input type="hidden" name="year" value="<?php echo esc($r['namTuyenSinh']); ?>">
+        <p><strong><?php echo esc(nhanNamHoc($r)); ?></strong></p>
+    <?php } ?>
 <?php echo '<div class="fields">';
         foreach (['ngayBatDau' => 'Bắt đầu kỳ', 'ngayKetThuc' => 'Kết thúc kỳ', 'ngayBatDauDangKy' => 'Bắt đầu đăng ký', 'ngayKetThucDangKy' => 'Kết thúc đăng ký', 'ngayBatDauDieuChinh' => 'Bắt đầu điều chỉnh', 'ngayKetThucDieuChinh' => 'Kết thúc điều chỉnh', 'ngayBatDauThi' => 'Bắt đầu thi', 'ngayKetThucThi' => 'Kết thúc thi', 'ngayBatDauPhucKhao' => 'Bắt đầu phúc khảo', 'ngayKetThucPhucKhao' => 'Kết thúc phúc khảo', 'ngayBatDauXetTuyen' => 'Bắt đầu xét tuyển', 'ngayKetThucXetTuyen' => 'Kết thúc xét tuyển'] as $f => $label) {
             $type = in_array($f, ['ngayBatDau', 'ngayKetThuc', 'ngayBatDauThi', 'ngayKetThucThi']) ? 'date' : 'datetime-local';
 ?>
     <label><?php echo esc($label); ?>
-        <input type="<?php echo esc($type); ?>" name="<?php echo esc($f); ?>" value="<?php echo esc(str_replace(' ', 'T', $r[$f] ?? '')); ?>" required>
+        <input type="<?php echo esc($type); ?>" name="<?php echo esc($f); ?>" value="<?php echo esc(str_replace(' ', 'T', $duLieuNhap[$f] ?? $r[$f] ?? '')); ?>" required>
     </label>
 <?php
         }
@@ -69,6 +66,7 @@ $r = !$themKy && $xemKy ? ($p->getID($ky)->fetch_assoc() ?: []) : [];
 ?>
     <button type="submit" name="save" value="1">Lưu</button>
 </form>
+<?php if ($themKy) { ?></dialog><?php } ?>
 <?php } ?>
 
 <div class="panel tablewrap">

@@ -1,7 +1,7 @@
 <?php
 // Đọc file .xlsx theo mẫu một trang tính, không cần Composer.
 // Yêu cầu PHP có ZipArchive và SimpleXML (thường có trong XAMPP).
-function docXlsxTheoMau($file, $cot, $giuSoDong = false)
+function docXlsxTheoMau($file, $cot, $giuSoDong = false, array $cotThayThe = [])
 {
     if (!class_exists('ZipArchive') || !function_exists('simplexml_load_string')) {
         throw new Exception('Máy chủ chưa bật PHP zip và simplexml. Vui lòng bật trong php.ini hoặc dùng CSV.');
@@ -40,6 +40,7 @@ function docXlsxTheoMau($file, $cot, $giuSoDong = false)
         $sheet = $docXml('xl/worksheets/sheet1.xml');
         $rows = array();
         $soDong = 0;
+        $soCot = max(count($cot), count($cotThayThe));
         foreach ($sheet->xpath('//*[local-name()="sheetData"]/*[local-name()="row"]') as $row) {
             if ($giuSoDong) {
                 $viTri = isset($row['r']) ? (string)$row['r'] : (string)($soDong + 1);
@@ -48,7 +49,7 @@ function docXlsxTheoMau($file, $cot, $giuSoDong = false)
                 }
                 $soDong = (int)$viTri;
             }
-            $r = array_fill(0, count($cot), '');
+            $r = array_fill(0, $soCot, '');
             foreach ($row->xpath('./*[local-name()="c"]') as $cell) {
                 if (!preg_match('/^([A-Z]+)[0-9]+$/', (string)$cell['r'], $m)) throw new Exception('Vị trí ô Excel không hợp lệ.');
                 $pos = 0;
@@ -67,7 +68,7 @@ function docXlsxTheoMau($file, $cot, $giuSoDong = false)
                 } elseif ($type === 'e') {
                     throw new Exception('File chứa ô lỗi Excel.');
                 }
-                if ($pos >= count($cot)) {
+                if ($pos >= $soCot) {
                     if (trim($s) !== '') throw new Exception('File có cột ngoài mẫu.');
                     continue;
                 }
@@ -75,6 +76,11 @@ function docXlsxTheoMau($file, $cot, $giuSoDong = false)
             }
             // Bỏ dòng trống; ngày sinh và CCCD nhập kiểu Text theo file mẫu.
             if (count(array_filter($r, function ($s) { return $s !== ''; })) > 0) {
+                if (!$rows && $cotThayThe && $r === array_pad($cotThayThe, $soCot, '')) {
+                    $cot = $cotThayThe;
+                    $soCot = count($cot);
+                    $r = $cot;
+                }
                 if ($giuSoDong) {
                     $rows[$soDong] = $r;
                 } else {

@@ -4,7 +4,7 @@ if (!defined('APP_ENTRY') || !$role) {
     exit;
 }
 // Chỉ ADMIN có đủ ba quyền nghiệp vụ mới xem được nhật ký của mọi người.
-$toanQuyen = $role == 'ADMIN' && in_array('UC02', $quyen) && in_array('UC03', $quyen) && in_array('UC22', $quyen);
+$toanQuyen = $role === 'ADMIN';
 $ds = $pTK->getNhatKy($_SESSION['maTaiKhoan'], $toanQuyen);
 ?>
 <h1>Nhật ký thao tác</h1>

@@ -150,11 +150,7 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
                 <input type="hidden" name="page" value="chitieu">
                 <label>Kỳ tuyển sinh
                     <select name="ky">
-                        <?php while ($r = $ds->fetch_assoc()) { ?>
-                            <option value="<?php echo esc($r['maKyTuyenSinh']); ?>" <?php if ($ky == $r['maKyTuyenSinh']) echo 'selected'; ?>>
-                                <?php echo esc($r['tenKyTuyenSinh']); ?>
-                            </option>
-                        <?php } ?>
+                        <?php luaChonKy($ds, $ky); ?>
                     </select>
                 </label>
                 <button type="submit">Tra cứu</button>

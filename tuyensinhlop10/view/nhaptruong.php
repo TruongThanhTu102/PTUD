@@ -76,18 +76,15 @@ try {
 $draft = $_SESSION[$key] ?? null;
 if (!isset($draft['version'])) $draft = null;
 ?>
-<section class="panel">
-    <div class="list-head">
-        <h2>Nhập danh mục trường từ Excel</h2>
-        <a class="btn secondary" href="<?php echo esc($url); ?>">Quay lại danh sách</a>
-    </div>
+<?php moHopThoai('nhap-danh-muc-truong', 'Nhập nhanh danh mục trường', $url, true, true); ?>
+<?php if ($msg !== '') tb($msg); ?>
+<?php if ($error !== '') tb($error); ?>
     <p><a href="mau/truong.xlsx" download>Tải file mẫu Excel</a></p>
     <form method="post" action="<?php echo esc($importUrl); ?>" enctype="multipart/form-data" class="upload">
         <?php token(); ?>
         <input type="file" name="file" accept=".xlsx" aria-label="File Excel danh mục trường" required>
         <button type="submit" name="previewImport" value="1">Tải lên</button>
     </form>
-</section>
 
 <?php if ($draft) {
     [, $checks, $effective] = $previewResult ?? $import->process('truong', $ky, $draft['rows'], true);
@@ -173,3 +170,4 @@ if (!isset($draft['version'])) $draft = null;
         </form>
     </section>
 <?php } ?>
+</dialog>

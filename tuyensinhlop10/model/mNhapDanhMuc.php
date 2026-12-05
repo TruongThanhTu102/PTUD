@@ -1,5 +1,6 @@
 <?php
 include_once __DIR__ . '/mDocExcel.php';
+include_once __DIR__ . '/mQuanLyPhucKhao.php';
 include_once("mHeThong.php");
 class clsMNDM
 {
@@ -12,6 +13,9 @@ class clsMNDM
         if ($page === 'nhansu') {
             return['id', 'name', 'cccd', 'phone', 'email', 'unit', 'major', 'job', 'status', 'act'];
         }
+        if ($page === 'hdpk_bai') {
+            return ['ky', 'subject', 'phach', 'council', 'staff1', 'staff2', 'act'];
+        }
         return['ky', 'id', 'council', 'staff', 'subject', 'room', 'role', 'act'];
     }
     // Xử lý thao tác và kiểm tra dữ liệu trước khi lưu.
@@ -21,13 +25,15 @@ class clsMNDM
             throw new Exception('File không hợp lệ hoặc vượt 3 MB.');
         }
         $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        if ($page === 'truong' && $ext !== 'xlsx') {
+        if (in_array($page, ['truong', 'hdpk_bai'], true) && $ext !== 'xlsx') {
             throw new Exception('File không đúng định dạng. Vui lòng chọn file Excel .xlsx.');
         }
         $rows = [];
-        // CSV là file văn bản; PHP đọc từng dòng bằng fgetcsv.
+        $cot = $this->cot($page);
+        $cotRutGon = in_array('ky', $cot, true) ? array_values(array_diff($cot, ['ky', 'council'])) : [];
         if ($ext === 'xlsx') {
-            return docXlsxTheoMau($file, $this->cot($page), $page === 'truong');
+            $rows = docXlsxTheoMau($file, $cot, in_array($page, ['truong', 'hdpk_bai'], true), $cotRutGon);
+            return $cotRutGon && count(reset($rows)) === count($cotRutGon) ? $this->boSungCotNhapTheoNam($rows, $cotRutGon, $cot) : $rows;
         }
         if ($ext != 'csv') {
             throw new Exception(in_array($page, ['rade', 'chamthi'], true)
@@ -54,11 +60,25 @@ class clsMNDM
         if ($header) {
             $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', $header[0]);
         }
-        if ($header !== $this->cot($page) || !$rows || count($rows) > 1000) {
+        if ($cotRutGon && $header === $cotRutGon && $rows) {
+            return $this->boSungCotNhapTheoNam($rows, $cotRutGon, $cot);
+        }
+        if ($header !== $cot || !$rows || count($rows) > 1000) {
             throw new Exception('Sai cột mẫu hoặc số dòng không hợp lệ.');
         }
         return $rows;
     }
+    // Chèn hai cột để giữ cùng cấu trúc xem trước với tệp cũ.
+    private function boSungCotNhapTheoNam(array $rows, array $cotRutGon, array $cot): array
+    {
+        foreach ($rows as $i => $row) {
+            if (count($row) !== count($cotRutGon)) throw new Exception('Sai số cột ở dòng ' . ($i + 2) . '.');
+            $data = array_combine($cotRutGon, $row);
+            $rows[$i] = array_map(static fn($ten) => $data[$ten] ?? '', $cot);
+        }
+        return $rows;
+    }
+
     // Xử lý thao tác và kiểm tra dữ liệu trước khi lưu.
     public function row($page, $ky, $r)
     {
@@ -85,9 +105,10 @@ class clsMNDM
                 throw new Exception('Thiếu mã nhân sự.');
             }
         } else {
-            if ($d['ky'] !== $ky) {
+            if ($d['ky'] !== '' && $d['ky'] !== $ky) {
                 throw new Exception('Sai kỳ tuyển sinh.');
             }
+            if ($page === 'hdpk_bai') return $d;
             if ($d['act'] === 'delete') {
                 $d['act'] = 'cancel';
             }
@@ -107,6 +128,7 @@ class clsMNDM
         $out = [];
         $thaoTac = [];
         $maTruong = [];
+        $daNhapPhach = [];
         $ok = 0;
         try {
             foreach ($rows as $i => $r) {
@@ -120,7 +142,15 @@ class clsMNDM
                         }
                         $maTruong[$ma] = $i;
                     }
-                    $ketQua = $m->save($page, $d, $ky, $c);
+                    if ($page === 'hdpk_bai') {
+                        $key = strtoupper($d['subject'] . ':' . $d['phach']);
+                        if (isset($daNhapPhach[$key])) throw new Exception('Bài thi đã có ở dòng ' . $daNhapPhach[$key] . '.');
+                        $daNhapPhach[$key] = $i;
+                        $this->luuPhucKhaoTheoPhach($c, $ky, $d);
+                        $ketQua = null;
+                    } else {
+                        $ketQua = $m->save($page, $d, $ky, $c);
+                    }
                     if ($page === 'truong') $thaoTac[$i] = $ketQua;
                     $out[$i] = 'Hợp lệ';
                     $ok++;
@@ -142,5 +172,27 @@ class clsMNDM
         } finally {
             $c->close();
         }
+    }
+
+    private function luuPhucKhaoTheoPhach($c, $maKy, array $row): void
+    {
+        if (($_SESSION['maVaiTro'] ?? '') !== 'SO') throw new Exception('Bạn không có quyền nhập phân công theo số phách.');
+        if ($row['subject'] === '' || $row['phach'] === '') throw new Exception('Nhập mã môn thi và số phách.');
+        $ky = q($c, $maKy);
+        $mon = q($c, $row['subject']);
+        $phach = q($c, $row['phach']);
+        $req = $c->query("SELECT d.maYeuCau FROM DonPhucKhao d JOIN BaiThi b USING(maBaiThi)
+            WHERE b.maKyTuyenSinh=$ky AND b.maMonThi=$mon AND b.maPhach=$phach FOR UPDATE")->fetch_assoc();
+        if (!$req) throw new Exception('Không tìm thấy đơn phúc khảo theo số phách, môn và kỳ tuyển sinh.');
+        $m = new clsMQLPK();
+        if ($row['act'] === 'delete') {
+            $m->mupdate(null, $maKy, $req['maYeuCau'], null, null, $c, 'remove');
+            return;
+        }
+        if ($row['staff1'] === '' || $row['staff2'] === '' || strcasecmp($row['staff1'], $row['staff2']) === 0) {
+            throw new Exception('Chọn hai cán bộ chấm khác nhau.');
+        }
+        [$pc1, $pc2] = $m->chonCapNhapTheoPhach($c, $maKy, $row['subject'], $row['staff1'], $row['staff2'], $row['council']);
+        $m->mupdate(null, $maKy, $req['maYeuCau'], $pc1, $pc2, $c, $row['act'] === 'update' ? 'replace' : 'assign');
     }
 }

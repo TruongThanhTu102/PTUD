@@ -6,7 +6,7 @@ if (!defined('APP_ENTRY')) {
 }
 include_once('controller/cHoSoThiSinh.php');
 $p = new clsCHoSoThiSinh();
-$maTS = $_SESSION['maThiSinh'] ?? '';
+$maTS = ($_SESSION['maThiSinh'] ?? '');
 $url = '?page=hoso_ts';
 $edit = ($_GET['mode'] ?? '') === 'edit';
 $thongBao = '';

@@ -20,15 +20,12 @@ class clsMNguoiDung
             $act = $data['act'] ?? 'save';
             switch ($page) {
                 case 'nguoidung':
-                    // Chỉ quản trị viên đầy đủ quyền được cấp hoặc đổi quyền ADMIN.
-                    $actor = q($c, $_SESSION['maTaiKhoan']);
-                    $sql = "SELECT COUNT(*) AS dem FROM TaiKhoanQuyen
-                            WHERE maTaiKhoan=$actor AND maQuyen IN ('UC01','UC02','UC03','UC22')";
-                    $tong = mysqli_fetch_assoc($c->query($sql));
-                    $toanQuyen = $tong['dem'] == 4 && in_array('UC03', $GLOBALS['quyen']) && in_array('UC22', $GLOBALS['quyen']);
+                    if (($_SESSION['maVaiTro'] ?? '') !== 'ADMIN') {
+                        throw new Exception('Bạn không có quyền quản lý tài khoản.');
+                    }
                     $vaiTro = is_string($data['role'] ?? null) ? trim($data['role']) : '';
                     $target = null;
-                    if (in_array($act, ['update', 'status', 'quyen', 'delete'], true)) {
+                    if (in_array($act, ['update', 'status', 'delete'], true)) {
                         $target = $c->query("SELECT maTaiKhoan,maVaiTro,maThiSinh,maNhanSu,maTruong FROM TaiKhoan WHERE maTaiKhoan=$id FOR UPDATE")->fetch_assoc();
                         if (!$target) {
                             throw new Exception('Tài khoản không tồn tại.');
@@ -36,23 +33,6 @@ class clsMNguoiDung
                         if ($target['maTaiKhoan'] === $_SESSION['maTaiKhoan']) {
                             throw new Exception('Không thể thay đổi hoặc xóa tài khoản đang đăng nhập tại đây.');
                         }
-                    }
-                    if (!$toanQuyen && (($target['maVaiTro'] ?? '') === 'ADMIN' || strcasecmp($vaiTro, 'ADMIN') === 0 || $act === 'quyen')) {
-                        throw new Exception('Bạn không có quyền quản lý tài khoản ADMIN.');
-                    }
-                    if ($act === 'quyen') {
-                        if ($target['maVaiTro'] !== 'ADMIN') {
-                            throw new Exception('Chọn tài khoản ADMIN khác để cấp quyền.');
-                        }
-                        $c->query("DELETE FROM TaiKhoanQuyen WHERE maTaiKhoan=$id");
-                        $c->query("INSERT INTO TaiKhoanQuyen VALUES($id,'UC01')");
-                        foreach (array('UC02','UC03','UC22') as $maQuyen) {
-                            if (isset($data[$maQuyen])) {
-                                $mq = q($c, $maQuyen);
-                                $c->query("INSERT INTO TaiKhoanQuyen VALUES($id,$mq)");
-                            }
-                        }
-                        break;
                     }
                     // UC02: Cấp tài khoản cho các thí sinh chưa có tài khoản trong kỳ.
                     if ($act === 'batch') {
@@ -85,7 +65,7 @@ class clsMNguoiDung
                     } elseif ($act === 'status') {
                         $c->query("UPDATE TaiKhoan SET trangThai=IF(trangThai='Hoạt động','Bị khóa','Hoạt động') WHERE maTaiKhoan=$id");
                     } elseif ($act === 'update') {
-                        $this->capNhatTaiKhoan($c, $id, $target, $data, $v, $vaiTro);
+                        $this->capNhatTaiKhoan($c, $id, $target, $data, $v);
                     } elseif ($act === 'delete') {
                         $this->xoaTaiKhoan($c, $id, $target);
                     } elseif ($act === 'save') {
@@ -120,9 +100,6 @@ class clsMNguoiDung
                         $user = $this->kiemTraTenDangNhap($c, $chu['maNhanSu']);
                         $c->query("INSERT INTO TaiKhoan(maTaiKhoan,tenDangNhap,matKhau,maVaiTro,maNhanSu,maTruong)
                                    VALUES($id,$user,$hash,{$v['role']},$owner,$school)");
-                        if ($vaiTro === 'ADMIN') {
-                            $c->query("INSERT INTO TaiKhoanQuyen VALUES($id,'UC01')");
-                        }
                     } else {
                         throw new Exception('Thao tác không hợp lệ.');
                     }
@@ -184,23 +161,16 @@ class clsMNguoiDung
         $c->query("DELETE FROM TaiKhoan WHERE maTaiKhoan=$id");
     }
 
-    private function capNhatTaiKhoan($c, $id, $target, $data, $v, $vaiTro)
+    private function capNhatTaiKhoan($c, $id, $target, $data, $v)
     {
-        if ($vaiTro === '' || ($target['maThiSinh'] !== null) !== ($vaiTro === 'TS')) {
-            throw new Exception('Vai trò không phù hợp với chủ tài khoản.');
-        }
-        $doiVaiTro = $vaiTro !== $target['maVaiTro'];
-        if ($doiVaiTro) {
-            $role = $c->query("SELECT maVaiTro FROM VaiTro WHERE maVaiTro={$v['role']} AND trangThai='Hoạt động'")->fetch_assoc();
-            if (!$role || $role['maVaiTro'] !== $vaiTro) {
-                throw new Exception('Vai trò không hợp lệ hoặc đã ngừng hoạt động.');
-            }
+        if (isset($data['role']) && $data['role'] !== $target['maVaiTro']) {
+            throw new Exception('Vai trò được xác định khi cấp tài khoản.');
         }
 
         $school = 'NULL';
-        if ($vaiTro === 'THPT') {
-            $maTruong = is_string($data['school'] ?? null) ? trim($data['school']) : '';
-            if (!$doiVaiTro && $maTruong !== '' && $maTruong === $target['maTruong']) {
+        if ($target['maVaiTro'] === 'THPT') {
+            $maTruong = is_string($data['school'] ?? null) ? trim($data['school']) : $target['maTruong'];
+            if (is_string($maTruong) && $maTruong !== '' && $maTruong === $target['maTruong']) {
                 $school = q($c, $maTruong);
             } else {
                 $school = $v['school'] ?? "''";
@@ -230,13 +200,7 @@ class clsMNguoiDung
             $c->query("UPDATE NhanSu SET hoTen={$v['name']} WHERE maNhanSu=$owner");
         }
 
-        if ($doiVaiTro) {
-            $c->query("DELETE FROM TaiKhoanQuyen WHERE maTaiKhoan=$id");
-            if ($vaiTro === 'ADMIN') {
-                $c->query("INSERT INTO TaiKhoanQuyen VALUES($id,'UC01')");
-            }
-        }
-        $c->query("UPDATE TaiKhoan SET maVaiTro={$v['role']}, maTruong=$school,
+        $c->query("UPDATE TaiKhoan SET maTruong=$school,
                    trangThai={$v['status']}$matKhau WHERE maTaiKhoan=$id");
     }
 

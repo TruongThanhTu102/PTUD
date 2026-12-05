@@ -13,7 +13,7 @@ class clsMHoSoThiSinh
         }
         try {
             $k = q($c, $ky);
-            $ts = q($c, $_SESSION['maThiSinh'] ?? '');
+            $ts = q($c, ($_SESSION['maThiSinh'] ?? ''));
             $v = [];
             foreach ($data as $key => $value) if (is_string($value)) $v[$key] = q($c, trim($value));
             $id = $v['id'] ?? "''";

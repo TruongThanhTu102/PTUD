@@ -20,6 +20,7 @@ if ($locTheoKy && in_array($kyYeuCau, array_column($cacKy, 'maKyTuyenSinh'), tru
 }
 $capNhatChiTiet = $mode === 'view' && ($_POST['act'] ?? '') === 'update';
 $duLieuSua = [];
+$loiCapTaiKhoan = '';
 if (isset($_POST['save'])) {
     try {
         kiemTraPost();
@@ -31,7 +32,8 @@ if (isset($_POST['save'])) {
                 throw new Exception('Kỳ tuyển sinh đã chọn không hợp lệ.');
             }
         }
-        $p->save($page, $_POST, $kyLoc);
+$p->save($page, $_POST, $kyLoc);
+        if (!$capNhatChiTiet) $mode = '';
         if (($_POST['act'] ?? '') === 'delete') {
             tb('Đã xóa tài khoản.');
         } else {
@@ -42,16 +44,14 @@ if (isset($_POST['save'])) {
         if ($capNhatChiTiet && ($_POST['id'] ?? '') === $id) {
             $duLieuSua = array_intersect_key(array_filter($_POST, 'is_string'), array_flip(['name', 'role', 'status', 'school']));
         }
-        if ($e instanceof mysqli_sql_exception && $e->getCode() === 1062) {
-            tb('Tên đăng nhập hoặc chủ tài khoản đã được sử dụng.');
-        } else {
-            tb($e instanceof mysqli_sql_exception ? 'Không thể lưu: kiểm tra dữ liệu trùng hoặc ràng buộc.' : $e->getMessage());
-        }
+        $loiCapTaiKhoan = $e instanceof mysqli_sql_exception
+            ? ($e->getCode() === 1062 ? 'Tên đăng nhập hoặc chủ tài khoản đã được sử dụng.' : 'Không thể lưu: kiểm tra dữ liệu trùng hoặc ràng buộc.')
+            : $e->getMessage();
+        if (!in_array($mode, ['create', 'batch', 'status'], true)) tb($loiCapTaiKhoan);
     }
 }
 $tuKhoa = trim($_GET['keyword'] ?? '');
 $trangThai = $_GET['trangthai'] ?? '';
-$toanQuyen = array_diff(['UC03', 'UC22', 'UC02', 'UC01'], $quyen ?? []) === [];
 $tenVaiTroUC02 = array();
 $ds = $p->getVaiTro();
 while ($r = $ds->fetch_assoc()) $tenVaiTroUC02[$r['maVaiTro']] = $r['tenVaiTro'];
@@ -71,31 +71,8 @@ while ($r = $ds->fetch_assoc()) {
 $urlDanhSach = '?page=nguoidung&loai=' . urlencode($loai);
 $thamSoKy = $kyLoc === '' ? '' : '&ky=' . urlencode($kyLoc);
 $url = $urlDanhSach . $thamSoKy;
-$coTheSua = $selected && $selected['maTaiKhoan'] != $_SESSION['maTaiKhoan'] && ($selected['maVaiTro'] != 'ADMIN' || $toanQuyen);
+$coTheSua = $selected && $selected['maTaiKhoan'] != $_SESSION['maTaiKhoan'];
 $laThiSinh = $selected !== null && $selected['maThiSinh'] !== null;
-$vaiTroHopLe = [];
-if ($selected) {
-    foreach ($tenVaiTroUC02 as $maVaiTro => $tenVaiTro) {
-        if (($maVaiTro === 'TS') === $laThiSinh && ($maVaiTro !== 'ADMIN' || $toanQuyen)) {
-            $vaiTroHopLe[$maVaiTro] = $tenVaiTro;
-        }
-    }
-    $vaiTroHopLe[$selected['maVaiTro']] = $selected['tenVaiTro'];
-}
-if (isset($_POST['save']) && !$capNhatChiTiet) $mode = '';
-$quyenHienTai = array();
-if ($mode === 'quyen' && $coTheSua && $toanQuyen && $selected['maVaiTro'] === 'ADMIN') {
-    $db = new clsKetNoi();
-    $con = $db->moketnoi();
-    try {
-        $maTK = q($con, $selected['maTaiKhoan']);
-        $sql = "SELECT maQuyen FROM TaiKhoanQuyen WHERE maTaiKhoan=$maTK";
-        $dsQuyen = $con->query($sql);
-        while ($r = $dsQuyen->fetch_assoc()) $quyenHienTai[] = $r['maQuyen'];
-    } finally {
-        $db->dongketnoi($con);
-    }
-}
 ?>
 <style>
     /* CSS riêng UC02: tab tài khoản và khoảng cách thao tác. */
@@ -109,18 +86,21 @@ if ($mode === 'quyen' && $coTheSua && $toanQuyen && $selected['maVaiTro'] === 'A
 </style>
 <div class="uc02">
     <h1>Quản lý người dùng</h1>
-    <?php if ($mode == 'batch' || $mode == 'create' || ($coTheSua && ($mode == 'status' || ($mode == 'quyen' && $toanQuyen && $selected['maVaiTro'] == 'ADMIN')))) { ?>
+    <?php if ($mode == 'batch' || $mode == 'create' || ($coTheSua && $mode == 'status')) { ?>
+        <?php
+        $tieuDeCapTaiKhoan = $mode === 'batch' ? 'Cấp tài khoản thí sinh theo kỳ tuyển sinh' :
+            ($mode === 'status' ? 'Đổi trạng thái tài khoản' : ($capThiSinh ? 'Cấp tài khoản thí sinh' : 'Cấp tài khoản nhân sự'));
+        moHopThoai('cap-tai-khoan', $tieuDeCapTaiKhoan, $url);
+        if ($loiCapTaiKhoan !== '') tb($loiCapTaiKhoan);
+        ?>
         <div class="form-box">
             <?php if ($mode == 'batch') { ?>
                 <form class="panel" method="post">
                     <?php token(); ?>
                     <input type="hidden" name="act" value="batch">
-                    <h3>Cấp tài khoản thí sinh theo kỳ tuyển sinh</h3>
                     <label>Kỳ tuyển sinh
                         <select name="ky" required>
-                            <?php foreach ($cacKy as $k) { ?>
-                                <option value="<?php echo esc($k['maKyTuyenSinh']); ?>" <?php if ($k['maKyTuyenSinh'] === $kyLoc) echo 'selected'; ?>><?php echo esc($k['tenKyTuyenSinh']); ?></option>
-                            <?php } ?>
+                            <?php luaChonKy($cacKy, $kyLoc); ?>
                         </select>
                     </label>
                     <label>Mật khẩu ban đầu (ít nhất 8 ký tự)
@@ -133,7 +113,6 @@ if ($mode === 'quyen' && $coTheSua && $toanQuyen && $selected['maVaiTro'] === 'A
                 <form class="panel" method="POST">
                     <?php token(); ?>
                     <input type="hidden" name="act" value="save">
-                    <h3><?php echo $capThiSinh ? 'Cấp tài khoản thí sinh' : 'Cấp tài khoản nhân sự'; ?></h3>
                     <label>Tên đăng nhập
                         <input id="ten-dang-nhap-tu-dong" placeholder="Tự lấy theo mã chủ tài khoản" disabled>
                     </label>
@@ -149,7 +128,7 @@ if ($mode === 'quyen' && $coTheSua && $toanQuyen && $selected['maVaiTro'] === 'A
                         <?php } else { ?>
                             <select name="role" required>
                                 <?php foreach ($tenVaiTroUC02 as $maVaiTro => $tenVaiTro) {
-                                    if ($maVaiTro === 'TS' || (!$toanQuyen && $maVaiTro === 'ADMIN')) continue;
+                                    if ($maVaiTro === 'TS') continue;
                                     ?>
                                     <option value="<?php echo esc($maVaiTro); ?>">
                                         <?php echo esc($tenVaiTro . ' (' . $maVaiTro . ')'); ?>
@@ -219,32 +198,16 @@ if ($mode === 'quyen' && $coTheSua && $toanQuyen && $selected['maVaiTro'] === 'A
                     <a class="btn secondary" href="<?php echo esc($url); ?>">Hủy</a>
                 </form>
 
-            <?php } elseif ($mode == 'quyen' && $toanQuyen && $selected['maVaiTro'] == 'ADMIN') { ?>
-                <form class="panel" method="POST">
-                    <?php token(); ?>
-                    <input type="hidden" name="act" value="quyen">
-                    <h3>Cấp quyền quản trị viên</h3>
-                    <label>Tài khoản ADMIN
-                        <input type="hidden" name="id" value="<?php echo esc($selected['maTaiKhoan']); ?>">
-                        <input value="<?php echo esc($selected['hoTen'] . ' (' . $selected['tenDangNhap'] . ')'); ?>" disabled>
-                    </label>
-                    <p>Chọn toàn bộ quyền muốn cấp lại. Quyền đăng nhập được giữ mặc định.</p>
-                    <p><label><input type="checkbox" name="UC02" value="1" <?php if (in_array('UC02', $quyenHienTai)) echo 'checked'; ?>> Quản lý người dùng</label></p>
-                    <p><label><input type="checkbox" name="UC03" value="1" <?php if (in_array('UC03', $quyenHienTai)) echo 'checked'; ?>> Quản lý hồ sơ tuyển sinh</label></p>
-                    <p><label><input type="checkbox" name="UC22" value="1" <?php if (in_array('UC22', $quyenHienTai)) echo 'checked'; ?>> Quản lý nhân sự</label></p>
-                    <button name="save" value="1">Lưu quyền</button>
-                    <a class="btn secondary" href="<?php echo esc($url); ?>">Hủy</a>
-                </form>
             <?php } ?>
         </div>
-    <?php } elseif ($mode === 'view' && $selected) { ?>
+        </dialog>
+    <?php } ?>
+    <?php if ($mode === 'view' && $selected) { ?>
         <?php
-        $vaiTroChon = $duLieuSua['role'] ?? $selected['maVaiTro'];
-        if (!isset($vaiTroHopLe[$vaiTroChon])) $vaiTroChon = $selected['maVaiTro'];
         $trangThaiChon = $duLieuSua['status'] ?? $selected['trangThai'];
         if (!in_array($trangThaiChon, clsMNguoiDung::TRANG_THAI, true)) $trangThaiChon = $selected['trangThai'];
         $truongChon = $duLieuSua['school'] ?? $selected['maTruong'];
-        $chonTruongTHPT = $coTheSua && isset($vaiTroHopLe['THPT']);
+        $chonTruongTHPT = $coTheSua && $selected['maVaiTro'] === 'THPT';
         $truongTHPT = [];
         if ($chonTruongTHPT) {
             $dsTruong = $p->getTruongTHPT();
@@ -277,11 +240,7 @@ if ($mode === 'quyen' && $coTheSua && $toanQuyen && $selected['maVaiTro'] === 'A
                     <input name="name" required maxlength="100" value="<?php echo esc($duLieuSua['name'] ?? $selected['hoTen']); ?>" <?php if (!$coTheSua) echo 'disabled'; ?>>
                 </label>
                 <label>Vai trò
-                    <select id="vai-tro-tai-khoan" name="role" required <?php if (!$coTheSua) echo 'disabled'; ?>>
-                        <?php foreach ($vaiTroHopLe as $maVaiTro => $tenVaiTro) { ?>
-                            <option value="<?php echo esc($maVaiTro); ?>" <?php if ($maVaiTro === $vaiTroChon) echo 'selected'; ?>><?php echo esc($tenVaiTro); ?></option>
-                        <?php } ?>
-                    </select>
+                    <input disabled value="<?php echo esc($selected['tenVaiTro']); ?>">
                 </label>
                 <?php if ($laThiSinh) { ?>
                     <label>Mã thí sinh
@@ -296,7 +255,7 @@ if ($mode === 'quyen' && $coTheSua && $toanQuyen && $selected['maVaiTro'] === 'A
                     </label>
                     <?php if ($chonTruongTHPT) { ?>
                         <label id="truong-quan-ly">Trường quản lý (vai trò THPT)
-                            <select name="school">
+                            <select name="school" required>
                                 <option value="">— Chọn trường —</option>
                                 <?php foreach ($truongTHPT as $maTruong => $tenTruong) { ?>
                                     <option value="<?php echo esc($maTruong); ?>" <?php if ($maTruong === $truongChon) echo 'selected'; ?>><?php echo esc($tenTruong); ?></option>
@@ -315,34 +274,14 @@ if ($mode === 'quyen' && $coTheSua && $toanQuyen && $selected['maVaiTro'] === 'A
             </div>
             <p>
                 <?php if ($coTheSua) { ?><button type="submit" name="save" value="1">Cập nhật</button><?php } ?>
-                <?php if ($coTheSua && $toanQuyen && $selected['maVaiTro'] === 'ADMIN') { ?>
-                    <a class="btn secondary" href="<?php echo esc($url . '&id=' . urlencode($selected['maTaiKhoan']) . '&mode=quyen'); ?>">Cấp quyền</a>
-                <?php } ?>
                 <a class="btn secondary" href="<?php echo esc($url); ?>">Quay lại</a>
             </p>
         </form>
-        <?php if ($chonTruongTHPT) { ?>
-            <script>
-                (() => {
-                    const role = document.getElementById('vai-tro-tai-khoan');
-                    const school = document.getElementById('truong-quan-ly');
-                    const select = school.querySelector('select');
-                    const syncSchool = () => {
-                        const isSchoolRole = role.value === 'THPT';
-                        school.hidden = !isSchoolRole;
-                        select.disabled = !isSchoolRole;
-                        select.required = isSchoolRole;
-                    };
-                    role.addEventListener('change', syncSchool);
-                    syncSchool();
-                })();
-            </script>
-        <?php } ?>
     <?php } else { ?>
         <section class="panel">
             <div class="list-head">
                 <h2>Danh sách tài khoản</h2>
-                <div><a class="btn" href="<?php echo esc($url . '&mode=create'); ?>">Cấp tài khoản</a> <?php if ($loai != 'nhansu') { ?><a class="btn secondary" href="<?php echo esc($url . '&mode=batch'); ?>">Cấp tài khoản hàng loạt</a><?php } ?></div>
+                <div><a class="btn" href="<?php echo esc($url . '&mode=create'); ?>" aria-haspopup="dialog">Cấp tài khoản</a> <?php if ($loai != 'nhansu') { ?><a class="btn secondary" href="<?php echo esc($url . '&mode=batch'); ?>" aria-haspopup="dialog">Cấp tài khoản hàng loạt</a><?php } ?></div>
             </div>
             <div class="tabs">
                 <?php foreach (array('nhansu' => 'Tài khoản nhân sự', 'thisinh' => 'Tài khoản thí sinh', 'tatca' => 'Tất cả tài khoản') as $key => $label) {
@@ -359,9 +298,7 @@ if ($mode === 'quyen' && $coTheSua && $toanQuyen && $selected['maVaiTro'] === 'A
                     <label>Kỳ tuyển sinh
                         <select name="ky" onchange="this.form.requestSubmit()" <?php if (!$cacKy) echo 'disabled'; ?>>
                             <option value=""><?php echo esc($nhanKyMacDinh); ?></option>
-                            <?php foreach ($cacKy as $k) { ?>
-                                <option value="<?php echo esc($k['maKyTuyenSinh']); ?>" <?php if ($k['maKyTuyenSinh'] === $kyLoc) echo 'selected'; ?>><?php echo esc($k['tenKyTuyenSinh']); ?></option>
-                            <?php } ?>
+                            <?php luaChonKy($cacKy, $kyLoc); ?>
                         </select>
                     </label>
                 <?php } ?>
@@ -390,7 +327,7 @@ if ($mode === 'quyen' && $coTheSua && $toanQuyen && $selected['maVaiTro'] === 'A
                             </tr><?php } ?>
                         <?php foreach ($rows as $i => $r) {
                             $link = $url . '&id=' . urlencode($r['maTaiKhoan']);
-                            $suaDong = $r['maTaiKhoan'] !== $_SESSION['maTaiKhoan'] && ($r['maVaiTro'] !== 'ADMIN' || $toanQuyen);
+                            $suaDong = $r['maTaiKhoan'] !== $_SESSION['maTaiKhoan'];
                             ?>
                             <tr>
                                 <td><?php echo $i + 1; ?></td>

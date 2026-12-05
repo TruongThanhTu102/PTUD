@@ -6,7 +6,6 @@ if (!defined('APP_ENTRY')) {
 }
 include_once 'controller/cQuanLyPhucKhao.php';
 $p = new clsCQLPK();
-// Mã nhân sự lấy từ phiên đăng nhập, không lấy từ dữ liệu người dùng gửi.
 $ns = $_SESSION['maNhanSu'] ?? '';
 if ($ns === '') {
     tb('Tài khoản chưa được liên kết với nhân sự.');
@@ -47,7 +46,7 @@ $dsTrangThai = array('Đã gửi', 'Đã tiếp nhận', 'Đang chấm', 'Đã h
 if (!in_array($tt, $dsTrangThai, true)) {
     $tt = '';
 }
-$ve = '?page=phuckhao&ky=' . urlencode($ky ?? '') . '&mon=' . urlencode($mon) . '&tt=' . urlencode($tt);
+$ve = '?' . http_build_query(['page' => 'phuckhao', 'ky' => $ky, 'mon' => $mon, 'tt' => $tt]);
 $thongBao = '';
 $loi = '';
 
@@ -105,7 +104,8 @@ if ($loi !== '') {
     tb($loi);
 }
 if (!$ky) {
-    tb('Không có kỳ tuyển sinh hợp lệ thuộc phạm vi quản lý.');
+    tb('Tài khoản này chưa có phân công phúc khảo trong năm học đã chọn.');
+    if ($dsKy) { ?><a class="btn secondary" href="?page=phuckhao">Xem năm học được phân công</a><?php }
     return;
 }
 ?>
@@ -134,7 +134,7 @@ if (!$ky) {
         </fieldset>
     </section>
     <?php // Chỉ tiếp nhận yêu cầu đang chờ xử lý. ?>
-    <?php if ($r['trangThai'] === 'Đã gửi') { ?>
+    <?php if (!$r['chiXem'] && $r['trangThai'] === 'Đã gửi') { ?>
         <section class="panel">
             <h2>Tiếp nhận yêu cầu</h2>
             <p>Tiếp nhận yêu cầu trước khi phân công người chấm phúc khảo.</p>
@@ -144,13 +144,12 @@ if (!$ky) {
                 <a class="btn secondary" href="<?php echo esc($ve); ?>">Hủy</a>
             </form>
         </section>
-    <?php // Sau khi hủy biểu mẫu phân công, vẫn xem chi tiết yêu cầu đã tiếp nhận. ?>
-    <?php } elseif ($r['trangThai'] === 'Đã tiếp nhận' && ($_GET['mode'] ?? '') === 'view') { ?>
+    <?php } elseif (!$r['chiXem'] && $r['trangThai'] === 'Đã tiếp nhận' && ($_GET['mode'] ?? '') === 'view') { ?>
         <div class="record-actions">
             <a class="btn" href="<?php echo esc($ve . '&id=' . urlencode($id)); ?>">Phân công</a>
             <a class="btn secondary" href="<?php echo esc($ve); ?>">Quay lại danh sách</a>
         </div>
-    <?php } elseif ($r['trangThai'] === 'Đã tiếp nhận') { ?>
+    <?php } elseif (!$r['chiXem'] && $r['trangThai'] === 'Đã tiếp nhận') { ?>
         <?php
         // Lấy những người đủ điều kiện từ Model, kiểm tra có đủ cặp cùng hội đồng.
         $people = $p->getNguoi($ns, $ky, $r['maMonThi']);
@@ -221,11 +220,7 @@ if (!$ky) {
             <input type="hidden" name="page" value="phuckhao">
             <label>Kỳ tuyển sinh
                 <select name="ky">
-                    <?php foreach ($dsKy as $k) { ?>
-                        <option value="<?php echo esc($k['maKyTuyenSinh']); ?>" <?php if ($ky == $k['maKyTuyenSinh']) echo 'selected'; ?>>
-                            <?php echo esc($k['tenKyTuyenSinh']); ?>
-                        </option>
-                    <?php } ?>
+                    <?php luaChonKy($dsKy, $ky); ?>
                 </select>
             </label>
             <label>Môn thi
@@ -250,7 +245,7 @@ if (!$ky) {
                 </select>
             </label>
             <button type="submit">Tra cứu</button>
-            <a class="btn secondary" href="?page=phuckhao&amp;ky=<?php echo urlencode($ky); ?>">Đặt lại</a>
+            <a class="btn secondary" href="<?php echo esc('?page=phuckhao&ky=' . urlencode($ky)); ?>">Đặt lại</a>
         </form>
         <?php $kq = $p->getAllPK($ns, $ky, $mon, $tt); ?>
         <p>Số yêu cầu hiển thị: <b><?php echo $kq->num_rows; ?></b></p>
@@ -285,9 +280,9 @@ if (!$ky) {
                                 <?php
                                 // Mở chi tiết để xác nhận; liên kết GET không thay đổi dữ liệu.
                                 $nut = 'Xem chi tiết';
-                                if ($d['trangThai'] === 'Đã gửi') {
+                                if (!$d['chiXem'] && $d['trangThai'] === 'Đã gửi') {
                                     $nut = 'Tiếp nhận';
-                                } elseif ($d['trangThai'] === 'Đã tiếp nhận') {
+                                } elseif (!$d['chiXem'] && $d['trangThai'] === 'Đã tiếp nhận') {
                                     $nut = 'Phân công';
                                 }
                                 ?>

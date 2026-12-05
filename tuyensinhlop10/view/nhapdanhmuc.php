@@ -4,6 +4,10 @@
 include_once 'controller/cNhapDanhMuc.php';
 $imp = new clsCNDM();
 $key = 'import_' . $page;
+if ($page === 'nhansu') {
+    $moNhap = $mode === 'import' || isset($_POST['previewImport']) || isset($_POST['confirmImport']) || isset($_POST['cancelImport']);
+    moHopThoai('nhap-nhan-su', 'Nhập nhanh nhân sự', $urlDanhSach, $moNhap, true);
+}
 try {
     if (isset($_POST['previewImport'])) {
         kiemTraPost();
@@ -27,16 +31,12 @@ try {
 } catch (Throwable $e) {
     tb($e->getMessage());
 }
-?><section class="panel">
-<?php if ($page === 'nhansu') { ?>
-    <h2>Nhập danh sách nhân sự</h2>
-<?php } else { ?>
-    <h3>Nhập danh sách Excel / CSV</h3>
-<?php } ?>
+?>
+<?php if ($page !== 'nhansu') { ?><section class="panel"><h3>Nhập danh sách Excel / CSV</h3><?php } ?>
 <p>
 <a href="mau/<?php echo esc($page); ?>.xlsx" download>Tải file mẫu Excel</a> · <a href="mau/<?php echo esc($page); ?>.csv" download>CSV</a>
 </p>
-<form method="post" enctype="multipart/form-data" class="<?php echo $page === 'nhansu' ? 'upload' : 'tools'; ?>"><?php token(); ?><input type="file" name="file" accept=".xlsx,.csv" required>
+<form method="post"<?php if ($page === 'nhansu') { ?> action="<?php echo esc($urlDanhSach . '&mode=import'); ?>"<?php } ?> enctype="multipart/form-data" class="<?php echo $page === 'nhansu' ? 'upload' : 'tools'; ?>"><?php token(); ?><input type="file" name="file" accept=".xlsx,.csv" required>
 <button name="previewImport"><?php echo $page === 'nhansu' ? 'Tải lên và kiểm tra' : 'Xem trước'; ?></button>
 </form>
 <?php
@@ -84,5 +84,6 @@ if ($d && $d['ky'] === $ky) {
 } ?>
 </table></div>
 <?php } ?>
-<form method="post"><?php token(); ?><button name="confirmImport">Xác nhận nhập</button> <button name="cancelImport" class="secondary">Hủy</button>
-</form><?php } ?></section>
+<form method="post"<?php if ($page === 'nhansu') { ?> action="<?php echo esc($urlDanhSach . '&mode=import'); ?>"<?php } ?>><?php token(); ?><button name="confirmImport">Xác nhận nhập</button> <button name="cancelImport" class="secondary">Hủy</button>
+</form><?php } ?>
+<?php if ($page === 'nhansu') { ?></dialog><?php } else { ?></section><?php } ?>
