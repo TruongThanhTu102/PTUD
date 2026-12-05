@@ -78,11 +78,13 @@ class clsMDKPK
                 $id = maMoi('PK');
                 $i = q($con, $id);
                 $d = q($con, $r['diemSo']);
+                // Lưu điểm tại lúc đăng ký để đối chiếu sau khi có điểm phúc khảo.
                 $con->query("INSERT INTO DonPhucKhao(maYeuCau,maBaiThi,lyDo,diemLucDangKy) VALUES($i,$b,$l,$d)");
                 nhatKy($con, 'Đăng ký phúc khảo', 'DonPhucKhao', $id);
             }
             $con->commit();
         } catch (Throwable $e) {
+            // Một môn lỗi thì hoàn tác mọi yêu cầu đã tạo trong lần xác nhận này.
             $con->rollback();
             throw $e;
         } finally {

@@ -152,7 +152,7 @@ class clsMQLPK
                 if (!$a || !$b || $a['maNhanSu'] === $b['maNhanSu'] || $a['maHoiDong'] !== $b['maHoiDong']) {
                     throw new Exception('Hai người chấm phải khác nhau, hợp lệ và cùng hội đồng.');
                 }
-                // Lưu hai người chấm độc lập cho cùng một yêu cầu.
+                // Lưu cả hai người chấm và chuyển trạng thái trong cùng một giao dịch.
                 $ns1 = q($con, $a['maNhanSu']);
                 $ns2 = q($con, $b['maNhanSu']);
                 $pc1 = q($con, $a['maPhanCong']);

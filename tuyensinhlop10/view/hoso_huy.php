@@ -1,27 +1,27 @@
 <?php
-// Trang xác nhận hủy hồ sơ.
-if (!defined('APP_ENTRY')) {
-    exit;
-}
-
-// Nhận hồ sơ và nội dung biểu mẫu từ trang quản lý hồ sơ.
-function hienThiHuyHoSo($hoSo, $urlHoSo, $loi, $lyDoChon, $lyDoNhap, $danhSachLyDo)
+function hienThiHuyHoSo($hoSo, $urlDanhSach, $loi, $lyDoChon, $lyDoNhap, $danhSachLyDo)
 {
-    if (!$hoSo || $hoSo['trangThai'] == 'Đã hủy') {
-        tb('Hồ sơ không tồn tại hoặc đã hủy.');
+    if (!$hoSo) {
+        tb('Hồ sơ không tồn tại.');
         return;
     }
-    ?>
+    $daHuy = $hoSo['trangThai'] === 'Đã hủy';
+    $coTheHuy = !$daHuy && !$hoSo['daCoNguyenVong'];
+?>
     <h1>Hủy hồ sơ tuyển sinh</h1>
     <section class="panel">
         <p><b>Mã hồ sơ:</b> <?php echo esc(maHoSoHienThi($hoSo['soHoSo'])); ?></p>
         <p><b>Họ và tên:</b> <?php echo esc($hoSo['hoTen']); ?></p>
         <p><b>Trạng thái:</b> <?php echo esc($hoSo['trangThai']); ?></p>
-        <?php if ($hoSo['daCoNguyenVong']) { ?>
+        <?php if ($daHuy) { ?>
+            <p><b>Lý do hủy:</b> <?php echo esc($hoSo['lyDoHuy'] ?? ''); ?></p>
+            <p><b>Thời gian hủy:</b> <?php echo esc($hoSo['ngayHuy'] ?? ''); ?></p>
+            <a class="btn secondary" href="<?php echo esc($urlDanhSach); ?>">Quay lại danh sách hồ sơ</a>
+        <?php } elseif (!$coTheHuy) { ?>
             <?php if ($loi === '') tb('Không thể hủy hồ sơ đã phát sinh nguyện vọng.'); ?>
-            <a class="btn secondary" href="<?php echo esc($urlHoSo); ?>">Quay lại hồ sơ</a>
+            <a class="btn secondary" href="<?php echo esc($urlDanhSach); ?>">Quay lại danh sách hồ sơ</a>
         <?php } else { ?>
-            <form method="post" class="cancel-form">
+            <form method="post" class="cancel-form" onsubmit="return confirm('Bạn có chắc muốn hủy hồ sơ này không?');">
                 <?php token(); ?>
                 <label>Lý do hủy hồ sơ
                     <select name="lyDoHuy" id="lyDoHuy" required>
@@ -43,15 +43,16 @@ function hienThiHuyHoSo($hoSo, $urlHoSo, $loi, $lyDoChon, $lyDoNhap, $danhSachLy
                 </label>
                 <div class="cancel-buttons">
                     <button type="submit" name="huy">Xác nhận hủy</button>
-                    <a class="btn secondary" href="<?php echo esc($urlHoSo); ?>">Quay lại hồ sơ</a>
+                    <a class="btn secondary" href="<?php echo esc($urlDanhSach); ?>">Thoát</a>
                 </div>
             </form>
         <?php } ?>
     </section>
-    <?php if (!$hoSo['daCoNguyenVong']) { ?>
+    <?php if ($coTheHuy) { ?>
         <script>
             // Chọn Lý do khác thì hiện ô nhập và yêu cầu nhập nội dung.
             const danhSachLyDo = document.getElementById('lyDoHuy');
+
             function hienLyDoKhac() {
                 var lyDo = danhSachLyDo.value;
                 var khung = document.getElementById('khungLyDo');

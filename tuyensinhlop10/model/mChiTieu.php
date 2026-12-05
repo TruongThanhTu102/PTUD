@@ -31,6 +31,7 @@ class clsMCT
         $sl = (int)$sl;
         $con->begin_transaction();
         try {
+            // Kiểm tra lại hạn chỉnh sửa và sức chứa khi lưu vì biểu mẫu có thể đã mở từ trước.
             $r = $con->query("SELECT s.sucChua,(NOW()<k.ngayBatDauXetTuyen AND k.trangThaiCongBoKetQua=0) duocSua FROM KhaNangTiepNhan s
                        JOIN KyTuyenSinh k ON k.maKyTuyenSinh=s.maKyTuyenSinh
                        JOIN TruongTHPT t ON t.maTruong=s.maTruong

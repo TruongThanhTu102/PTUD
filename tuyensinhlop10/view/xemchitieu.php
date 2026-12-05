@@ -1,6 +1,4 @@
 <?php
-// View: nhận yêu cầu, gọi Controller và hiển thị dữ liệu.
-
 if (!defined('APP_ENTRY')) {
     http_response_code(403);
     exit;
@@ -14,6 +12,7 @@ $kyHienTai = null;
 while ($r = $ds->fetch_assoc()) {
     if ($r['maKyTuyenSinh'] == $ky) {
         $kyHienTai = $r;
+        break;
     }
 }
 if ($ds->num_rows > 0) {
@@ -26,11 +25,28 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
 ?>
 <style>
     /* Chỉ giữ CSS đặc thù của UC12. */
-    .ct-ui .filter label { flex: 0 1 380px; }
-    .ct-ui .ct-thoihan { background: #f4f6f9; padding: 12px; border-radius: 5px; }
-    .ct-ui .ct-thoihan p { margin: 4px 0; }
-    .ct-ui .ct-thongke { margin: 16px 0; line-height: 1.8; }
-    .ct-ui .ct-num { text-align: center; }
+    .ct-ui .filter label {
+        flex: 0 1 380px;
+    }
+
+    .ct-ui .ct-thoihan {
+        background: #f4f6f9;
+        padding: 12px;
+        border-radius: 5px;
+    }
+
+    .ct-ui .ct-thoihan p {
+        margin: 4px 0;
+    }
+
+    .ct-ui .ct-thongke {
+        margin: 16px 0;
+        line-height: 1.8;
+    }
+
+    .ct-ui .ct-num {
+        text-align: center;
+    }
 </style>
 <div class="so-ui ct-ui">
     <?php
@@ -59,34 +75,30 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
         tb($e->getMessage());
     }
     $kq = $p->getAllCT($ky);
-    $rows = array();
+    $danhSachTruong = array();
     $chon = null;
-    while ($r = mysqli_fetch_assoc($kq)) {
-        $rows[] = $r;
+    $daPhanBo = 0;
+    $tongChiTieu = 0;
+    while ($r = $kq->fetch_assoc()) {
+        $danhSachTruong[] = $r;
         if ($r['maTruong'] == $truong) {
             $chon = $r;
         }
-    }
-    // Thống kê trên danh sách trường của kỳ đang chọn.
-    $tongTruong = count($rows);
-    $daPhanBo = 0;
-    $tongChiTieu = 0;
-    foreach ($rows as $r) {
         if ($r['soLuongChiTieu'] !== null) {
             $daPhanBo++;
             $tongChiTieu += (int)$r['soLuongChiTieu'];
         }
     }
+    $tongTruong = count($danhSachTruong);
     $ngayXetTuyen = $kyHienTai['ngayBatDauXetTuyen'];
     $duocSua = false;
     if ($ngayXetTuyen && strtotime($ngayXetTuyen) > time() && $kyHienTai['trangThaiCongBoKetQua'] == 0) {
         $duocSua = true;
     }
-    if (count($rows) > 0) {
-        $duocSua = (bool)$rows[0]['duocSua'];
+    if (count($danhSachTruong) > 0) {
+        $duocSua = (bool)$danhSachTruong[0]['duocSua'];
     }
-    ?>
-    <?php
+
     if ($chon && $chon['duocSua']) {
         $sl = $chon['soLuongChiTieu'];
         if (isset($_POST['sl']) && is_scalar($_POST['sl'])) {
@@ -127,77 +139,76 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
             </form>
         </section>
     <?php } else { ?>
-    <div class="page-title">
-        <div>
-            <h1>Phân bổ chỉ tiêu tuyển sinh</h1>
-            <p>Quản lý chỉ tiêu tuyển sinh của các trường THPT theo kỳ tuyển sinh</p>
+        <div class="page-title">
+            <div>
+                <h1>Phân bổ chỉ tiêu tuyển sinh</h1>
+            </div>
         </div>
-    </div>
-    <section class="panel">
-        <h2>Danh sách trường THPT</h2>
-        <form method="get" class="filter">
-            <input type="hidden" name="page" value="chitieu">
-            <label>Kỳ tuyển sinh
-                <select name="ky">
-                    <?php while ($r = $ds->fetch_assoc()) { ?>
-                        <option value="<?php echo esc($r['maKyTuyenSinh']); ?>" <?php if ($ky == $r['maKyTuyenSinh']) echo 'selected'; ?>>
-                            <?php echo esc($r['tenKyTuyenSinh']); ?>
-                        </option>
+        <section class="panel">
+            <h2>Danh sách trường THPT</h2>
+            <form method="get" class="filter">
+                <input type="hidden" name="page" value="chitieu">
+                <label>Kỳ tuyển sinh
+                    <select name="ky">
+                        <?php while ($r = $ds->fetch_assoc()) { ?>
+                            <option value="<?php echo esc($r['maKyTuyenSinh']); ?>" <?php if ($ky == $r['maKyTuyenSinh']) echo 'selected'; ?>>
+                                <?php echo esc($r['tenKyTuyenSinh']); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                </label>
+                <button type="submit">Tra cứu</button>
+            </form>
+            <div class="ct-thoihan">
+                <p>Thời điểm bắt đầu xét tuyển: <b><?php echo $ngayXetTuyen ? esc(date('d/m/Y - H:i', strtotime($ngayXetTuyen))) : 'Chưa thiết lập'; ?></b></p>
+                <p>Trạng thái: <b><?php echo $duocSua ? 'Cho phép phân bổ và cập nhật' : 'Đã khóa thay đổi chỉ tiêu'; ?></b></p>
+            </div>
+            <p class="ct-thongke">
+                Tổng số trường: <b><?php echo $tongTruong; ?></b>
+                · Đã phân bổ: <b><?php echo $daPhanBo; ?></b>
+                · Chưa phân bổ: <b><?php echo $tongTruong - $daPhanBo; ?></b>
+                · Tổng chỉ tiêu: <b><?php echo number_format($tongChiTieu, 0, ',', '.'); ?></b>
+            </p>
+            <div class="scroll">
+                <table>
+                    <tr>
+                        <th>Mã trường</th>
+                        <th>Trường THPT</th>
+                        <th class="ct-num">Khả năng tiếp nhận</th>
+                        <th class="ct-num">Chỉ tiêu hiện tại</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+                    <?php if (count($danhSachTruong) == 0) { ?>
+                        <tr>
+                            <td colspan="6">Chưa có dữ liệu trường THPT trong kỳ này.</td>
+                        </tr>
                     <?php } ?>
-                </select>
-            </label>
-            <button type="submit">Tra cứu</button>
-        </form>
-        <div class="ct-thoihan">
-            <p>Thời điểm bắt đầu xét tuyển: <b><?php echo $ngayXetTuyen ? esc(date('d/m/Y - H:i', strtotime($ngayXetTuyen))) : 'Chưa thiết lập'; ?></b></p>
-            <p>Trạng thái: <b><?php echo $duocSua ? 'Cho phép phân bổ và cập nhật' : 'Đã khóa thay đổi chỉ tiêu'; ?></b></p>
-        </div>
-        <p class="ct-thongke">
-            Tổng số trường: <b><?php echo $tongTruong; ?></b>
-            · Đã phân bổ: <b><?php echo $daPhanBo; ?></b>
-            · Chưa phân bổ: <b><?php echo $tongTruong - $daPhanBo; ?></b>
-            · Tổng chỉ tiêu: <b><?php echo number_format($tongChiTieu, 0, ',', '.'); ?></b>
-        </p>
-        <div class="scroll">
-            <table>
-                <tr>
-                    <th>Mã trường</th>
-                    <th>Trường THPT</th>
-                    <th class="ct-num">Khả năng tiếp nhận</th>
-                    <th class="ct-num">Chỉ tiêu hiện tại</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
-                </tr>
-                <?php if (count($rows) == 0) { ?>
-                    <tr>
-                        <td colspan="6">Chưa có dữ liệu trường THPT trong kỳ này.</td>
-                    </tr>
-                <?php } ?>
-                <?php foreach ($rows as $r) {
-                    $trangThai = 'Chưa phân bổ';
-                    $nut = 'Phân bổ';
-                    if ($r['soLuongChiTieu'] !== null) {
-                        $trangThai = 'Đã phân bổ';
-                        $nut = 'Cập nhật';
-                    }
-                ?>
-                    <tr>
-                        <td><?php echo esc($r['maTruong']); ?></td>
-                        <td><?php echo esc($r['tenTruong']); ?></td>
-                        <td class="ct-num"><?php echo esc($r['sucChua']); ?></td>
-                        <td class="ct-num"><?php echo esc($r['soLuongChiTieu'] ?? '—'); ?></td>
-                        <td><?php echo $trangThai; ?></td>
-                        <td><?php if ($r['duocSua']) { ?>
-                                <a class="action-btn" href="?page=chitieu&ky=<?php echo urlencode($ky); ?>&truong=<?php echo urlencode($r['maTruong']); ?>"><?php echo $nut; ?></a>
-                            <?php } else {
-                                echo 'Đã khóa';
-                            } ?>
-                        </td>
-                    </tr>
-                <?php } ?>
-            </table>
-        </div>
-    </section>
+                    <?php foreach ($danhSachTruong as $r) {
+                        $trangThai = 'Chưa phân bổ';
+                        $nut = 'Phân bổ';
+                        if ($r['soLuongChiTieu'] !== null) {
+                            $trangThai = 'Đã phân bổ';
+                            $nut = 'Cập nhật';
+                        }
+                    ?>
+                        <tr>
+                            <td><?php echo esc($r['maTruong']); ?></td>
+                            <td><?php echo esc($r['tenTruong']); ?></td>
+                            <td class="ct-num"><?php echo esc($r['sucChua']); ?></td>
+                            <td class="ct-num"><?php echo esc($r['soLuongChiTieu'] ?? '—'); ?></td>
+                            <td><?php echo $trangThai; ?></td>
+                            <td><?php if ($r['duocSua']) { ?>
+                                    <a class="action-btn" href="?page=chitieu&ky=<?php echo urlencode($ky); ?>&truong=<?php echo urlencode($r['maTruong']); ?>"><?php echo $nut; ?></a>
+                                <?php } else {
+                                    echo 'Đã khóa';
+                                } ?>
+                            </td>
+                        </tr>
+                    <?php } ?>
+                </table>
+            </div>
+        </section>
 
     <?php } ?>
     <?php if (isset($soImportHtml)) echo $soImportHtml; ?>

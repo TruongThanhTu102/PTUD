@@ -56,6 +56,7 @@ while ($m = $kq->fetch_assoc()) {
         $missing = true;
     }
 }
+// Chỉ kết luận trúng tuyển hay không sau khi có kết quả của mọi nguyện vọng.
 if ($missing) {
     tb('Chưa có dữ liệu kết quả xét tuyển đầy đủ.');
     return;
@@ -114,6 +115,8 @@ if (!isset($_GET['detail'])) {
 <?php } ?>
 
 </table>
+<!-- Giữ kỳ đang xem khi quay về kết quả tổng quát. -->
+<a class="btn secondary" href="?page=ketqua&ky=<?php echo urlencode($ky); ?>">Quay lại</a>
 </section>
 <?php } ?>
 
