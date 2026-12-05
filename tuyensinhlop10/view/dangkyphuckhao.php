@@ -7,11 +7,12 @@ if (!defined('APP_ENTRY')) {
 }
 include_once("controller/cDangKyPhucKhao.php");
 $p = new clsCDKPK();
-$ts = ($_SESSION['maThiSinh'] ?? '');
+$ts = $_SESSION['maThiSinh'] ?? '';
 $ds = dsKy($ts);
-$ky = chonKy($ds);
+$ky = chonKy($ds, !isset($_GET['ky']));
 $selected = array();
 $xemTruoc = false;
+$maYeuCauDaTao = [];
 ?>
 <h1>Đăng ký phúc khảo</h1>
 <?php
@@ -21,23 +22,36 @@ if (!$ky) {
     return;
 }
 try {
-    if (isset($_POST['preview']) || isset($_POST['gui']) || isset($_POST['chonlai'])) {
+    if (isset($_POST['preview']) || isset($_POST['gui']) || isset($_POST['chonlai']) || isset($_POST['huyDangKy'])) {
         kiemTraPost();
-        if (isset($_POST['mon']) && is_array($_POST['mon'])) {
-            $selected = $_POST['mon'];
+        $selected = $_POST['mon'] ?? [];
+        if (!is_array($selected) || count(array_filter($selected, 'is_string')) !== count($selected)) {
+            $selected = [];
+            throw new Exception('Danh sách môn thi không hợp lệ.');
         }
-        if (!isset($_POST['chonlai'])) {
-            if (count($selected) == 0) {
+        sort($selected, SORT_STRING);
+        if (isset($_POST['huyDangKy']) || isset($_POST['chonlai'])) {
+            unset($_SESSION['xemTruocPhucKhao']);
+            if (isset($_POST['huyDangKy'])) {
+                $selected = [];
+            }
+        } elseif (isset($_POST['gui'])) {
+            $banXemTruoc = ['thiSinh' => $ts, 'ky' => $ky, 'mon' => $selected];
+            if (!$selected || ($_SESSION['xemTruocPhucKhao'] ?? null) !== $banXemTruoc) {
+                throw new Exception('Vui lòng xem trước danh sách môn trước khi xác nhận.');
+            }
+            $xemTruoc = true;
+            $maYeuCauDaTao = $p->insert($ts, $ky, $selected, '');
+            unset($_SESSION['xemTruocPhucKhao']);
+            tb('Đăng ký phúc khảo thành công.');
+            $selected = [];
+            $xemTruoc = false;
+        } else {
+            unset($_SESSION['xemTruocPhucKhao']);
+            if (!$selected) {
                 throw new Exception('Vui lòng chọn ít nhất một môn.');
             }
             $xemTruoc = true;
-        }
-        if (isset($_POST['gui'])) {
-            // Model kiểm tra lại toàn bộ môn và lưu trong một transaction.
-            $p->insert($ts, $ky, $selected, '');
-            tb('Đăng ký phúc khảo thành công.');
-            $selected = array();
-            $xemTruoc = false;
         }
     }
 } catch (mysqli_sql_exception $e) {
@@ -75,17 +89,31 @@ while ($m = mysqli_fetch_assoc($kq)) {
         }
     }
 }
-// Nếu một môn vừa mất điều kiện, trở về danh sách để thí sinh chọn lại.
 if ($xemTruoc) {
-    foreach ($selected as $ma) {
-        if (!in_array($ma, $monHopLe)) {
-            $xemTruoc = false;
-            tb('Danh sách có môn không còn đủ điều kiện. Vui lòng chọn lại.');
-            break;
-        }
+    $monDaXem = array_values(array_filter($monHopLe, fn($ma) => in_array($ma, $selected, true)));
+    sort($monDaXem, SORT_STRING);
+    if (count($monDaXem) !== count($selected)) {
+        $xemTruoc = false;
+        unset($_SESSION['xemTruocPhucKhao']);
+        tb('Danh sách có môn không còn đủ điều kiện. Vui lòng chọn lại.');
+    } else {
+        $_SESSION['xemTruocPhucKhao'] = ['thiSinh' => $ts, 'ky' => $ky, 'mon' => $monDaXem];
     }
 }
 ?>
+<?php if ($maYeuCauDaTao) { ?>
+    <section class="panel">
+        <h2>Yêu cầu vừa tạo</h2>
+        <ul>
+            <?php foreach ($rows as $m) {
+                if (in_array($m['maYeuCau'], $maYeuCauDaTao, true)) { ?>
+                    <li><?php echo esc($m['tenMonThi']); ?> · <?php echo esc($m['maYeuCau']); ?>
+                        · <?php echo esc(trangThaiPK('Đã gửi')); ?></li>
+                <?php }
+            } ?>
+        </ul>
+    </section>
+<?php } ?>
 <section class="panel">
     <?php if ($xemTruoc) { ?>
         <h3>Danh sách môn đã chọn</h3>
@@ -97,21 +125,24 @@ if ($xemTruoc) {
         <div class="tablewrap">
         <table>
             <tr>
-                <th>Chọn</th><th>Môn thi</th><th>Điểm công bố</th>
+                <?php if (!$xemTruoc) { ?><th>Chọn</th><?php } ?>
+                <th>Môn thi</th><th>Điểm công bố</th>
                 <?php if (!$xemTruoc) { ?><th>Điểm lúc đăng ký</th><?php } ?>
                 <th>Mã yêu cầu</th><th>Trạng thái</th>
             </tr>
             <?php foreach ($rows as $m) {
                 $ma = $m['maBaiThi'];
-                if ($xemTruoc && !in_array($ma, $selected)) {
+                if ($xemTruoc && !in_array($ma, $selected, true)) {
                     continue;
                 }
             ?>
             <tr>
-                <td><input type="checkbox" name="mon[]" value="<?php echo esc($ma); ?>"
-                    <?php if (!in_array($ma, $monHopLe)) { echo 'disabled'; } ?>
-                    <?php if (in_array($ma, $selected) && in_array($ma, $monHopLe)) { echo 'checked'; } ?>>
-                </td>
+                <?php if (!$xemTruoc) { ?>
+                    <td><input type="checkbox" name="mon[]" value="<?php echo esc($ma); ?>"
+                    <?php if (!in_array($ma, $monHopLe, true)) { echo 'disabled'; } ?>
+                    <?php if (in_array($ma, $selected, true) && in_array($ma, $monHopLe, true)) { echo 'checked'; } ?>>
+                    </td>
+                <?php } ?>
                 <td><?php echo esc($m['tenMonThi']); ?></td>
                 <td><?php echo esc($m['diemSo'] ?? '—'); ?></td>
                 <?php if (!$xemTruoc) { ?>
@@ -126,9 +157,12 @@ if ($xemTruoc) {
         <?php if (count($monHopLe) == 0) {
             tb('Không có môn đủ điều kiện đăng ký phúc khảo.');
         } elseif ($xemTruoc) { ?>
+            <?php foreach ($monDaXem as $ma) { ?>
+                <input type="hidden" name="mon[]" value="<?php echo esc($ma); ?>">
+            <?php } ?>
             <button name="gui">Xác nhận đăng ký</button>
             <button name="chonlai" class="secondary">Chọn lại</button>
-            <a class="btn secondary" href="<?php echo esc('?page=dangky&ky=' . urlencode($ky)); ?>">Hủy</a>
+            <button name="huyDangKy" class="secondary">Hủy</button>
         <?php } else { ?>
             <button name="preview">Xem danh sách đã chọn</button>
         <?php } ?>

@@ -1,9 +1,4 @@
 <?php
-if (!defined('APP_ENTRY')) {
-    http_response_code(403);
-    exit;
-}
-
 function hienThiHuyHoSo($hoSo, $urlDanhSach, $loi, $lyDoChon, $lyDoNhap, $danhSachLyDo)
 {
     if (!$hoSo) {

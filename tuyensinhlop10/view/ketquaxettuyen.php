@@ -9,15 +9,20 @@ if (!defined('APP_ENTRY')) {
 <?php
 include_once 'controller/cKetQuaXetTuyen.php';
 $p = new clsCKQXT();
-$ts = ($_SESSION['maThiSinh'] ?? '');
-$ds = dsKy($ts);
-$ky = chonKy($ds);
+$ts = $_SESSION['maThiSinh'] ?? '';
 ?>
 <h1>Kết quả xét tuyển</h1>
 <?php
+try {
+    $ds = dsKy($ts);
+    $ky = chonKy($ds, !isset($_GET['ky']));
+} catch (Exception $e) {
+    tb('Không thể tải kết quả. Vui lòng thử lại.');
+    return;
+}
 kyChon('ketqua', $ky, $ds);
 if (!$ky) {
-    tb('Không tìm thấy hồ sơ.');
+    tb('Không tìm thấy hồ sơ thí sinh trong kỳ tuyển sinh này.');
     return;
 }
 try {
@@ -35,12 +40,12 @@ if (!$r['trangThaiCongBoKetQua']) {
     tb('Kết quả xét tuyển chưa được công bố.');
     return;
 }
-if ($r['trangThaiDuThi'] === 'Không dự thi') {
-    tb('Thí sinh không dự thi trong kỳ tuyển sinh này.');
-    return;
-}
 if (!$r['maNguyenVong']) {
     tb('Không có nguyện vọng để xét tuyển.');
+    return;
+}
+if ($r['trangThaiDuThi'] === 'Không dự thi') {
+    tb('Thí sinh không dự thi trong kỳ tuyển sinh này.');
     return;
 }
 $rows = [];
@@ -49,16 +54,15 @@ $missing = false;
 $kq->data_seek(0);
 while ($m = $kq->fetch_assoc()) {
     $rows[] = $m;
-    if ($m['ketQua'] === 'Đậu') {
+    if ($dau === null && $m['ketQua'] === 'Đậu') {
         $dau = $m;
     }
     if ($m['ketQua'] === null) {
         $missing = true;
     }
 }
-// Chỉ kết luận trúng tuyển hay không sau khi có kết quả của mọi nguyện vọng.
 if ($missing) {
-    tb('Chưa có dữ liệu kết quả xét tuyển đầy đủ.');
+    tb('Chưa có dữ liệu kết quả xét tuyển.');
     return;
 }
 if (!isset($_GET['detail'])) {
@@ -83,7 +87,7 @@ if (!isset($_GET['detail'])) {
 <h2>KHÔNG TRÚNG TUYỂN</h2>
 <?php } ?>
 
-<a class="btn" href="<?php echo esc('?page=ketqua&ky=' . urlencode($ky) . '&detail=1'); ?>">Xem chi tiết kết quả</a>
+<a class="btn" href="?page=ketqua&ky=<?php echo urlencode($ky); ?>&detail=1">Xem chi tiết kết quả</a>
 </section>
 <?php } else { ?>
 <section class="panel tablewrap">
@@ -115,8 +119,7 @@ if (!isset($_GET['detail'])) {
 <?php } ?>
 
 </table>
-<!-- Giữ kỳ đang xem khi quay về kết quả tổng quát. -->
-<a class="btn secondary" href="?page=ketqua&ky=<?php echo urlencode($ky); ?>">Quay lại</a>
+<a class="btn secondary" href="<?php echo esc('?page=ketqua&ky=' . urlencode($ky)); ?>">Quay lại</a>
 </section>
 <?php } ?>
 

@@ -123,13 +123,20 @@ class clsMHS
                 // Giữ thông tin dự thi để tra cứu lịch sử của hồ sơ.
                 $db->query("UPDATE HoSoTuyenSinh SET trangThai='Đã hủy' WHERE maHoSo=$i AND maKyTuyenSinh=$k");
             } else {
-                // Chỉ cập nhật các trường có trong giao diện mẫu. CCCD không được sửa.
                 $ten = trim($data['hoTen'] ?? '');
                 $ngay = trim($data['ngaySinh'] ?? '');
                 $gt = $data['gioiTinh'] ?? '';
                 $sdt = trim($data['soDienThoai'] ?? '');
                 $email = trim($data['email'] ?? '');
                 $diaChi = trim($data['diaChi'] ?? '');
+                $capNhatCCCD = '';
+                if (array_key_exists('CCCD', $data)) {
+                    $cccd = is_string($data['CCCD']) ? trim($data['CCCD']) : null;
+                    if ($cccd === null || ($cccd !== '' && (strlen($cccd) !== 12 || !ctype_digit($cccd)))) {
+                        throw new Exception('CCCD phải gồm 12 chữ số.');
+                    }
+                    $capNhatCCCD = ', CCCD=' . ($cccd === '' ? 'NULL' : q($db, $cccd));
+                }
                 if ($ten == '' || doDai($ten) > 100) {
                     throw new Exception('Họ tên không hợp lệ.');
                 }
@@ -168,8 +175,15 @@ class clsMHS
                 $diaChi = q($db, $diaChi);
                 $ts = q($db, $h['maThiSinh']);
                 $sql = "UPDATE ThiSinh SET hoTen=$ten, ngaySinh=$ngay, gioiTinh=$gt,
-                        soDienThoai=$sdt, email=$email, diaChi=$diaChi WHERE maThiSinh=$ts";
-                $db->query($sql);
+                        soDienThoai=$sdt, email=$email, diaChi=$diaChi$capNhatCCCD WHERE maThiSinh=$ts";
+                try {
+                    $db->query($sql);
+                } catch (mysqli_sql_exception $e) {
+                    if ($capNhatCCCD !== '' && $e->getCode() === 1062) {
+                        throw new Exception('CCCD đã được sử dụng cho thí sinh khác.', 0, $e);
+                    }
+                    throw $e;
+                }
             }
             if ($huy) {
                 nhatKy($db, 'Hủy hồ sơ', 'HoSoTuyenSinh', $id);

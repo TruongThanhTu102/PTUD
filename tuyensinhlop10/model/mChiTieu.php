@@ -21,7 +21,7 @@ class clsMCT
     // Kiểm tra điều kiện rồi cập nhật dữ liệu; transaction giữ dữ liệu cũ nếu lỗi.
     public function mupdate($ky, $truong, $sl)
     {
-        if (filter_var($sl, FILTER_VALIDATE_INT) === false || $sl <= 0) {
+        if ((!is_string($sl) && !is_int($sl)) || filter_var($sl, FILTER_VALIDATE_INT) === false || $sl <= 0) {
             throw new Exception('Chỉ tiêu không hợp lệ.');
         }
         $p = new clsKetNoi();
@@ -31,7 +31,6 @@ class clsMCT
         $sl = (int)$sl;
         $con->begin_transaction();
         try {
-            // Kiểm tra lại hạn chỉnh sửa và sức chứa khi lưu vì biểu mẫu có thể đã mở từ trước.
             $r = $con->query("SELECT s.sucChua,(NOW()<k.ngayBatDauXetTuyen AND k.trangThaiCongBoKetQua=0) duocSua FROM KhaNangTiepNhan s
                        JOIN KyTuyenSinh k ON k.maKyTuyenSinh=s.maKyTuyenSinh
                        JOIN TruongTHPT t ON t.maTruong=s.maTruong
@@ -47,6 +46,11 @@ class clsMCT
                 throw new Exception('Chỉ tiêu tối đa: ' . $max);
             }
             $old = $con->query("SELECT maChiTieu FROM ChiTieuTuyenSinh WHERE maKyTuyenSinh=$k AND maTruong=$t FOR UPDATE")->fetch_assoc();
+            $han = $con->query("SELECT NOW()<ngayBatDauXetTuyen AS duocSua
+                FROM KyTuyenSinh WHERE maKyTuyenSinh=$k")->fetch_assoc();
+            if (!$han['duocSua']) {
+                throw new Exception('Đã khóa thay đổi chỉ tiêu.');
+            }
             if ($old) {
                 $id = $old['maChiTieu'];
                 $con->query("UPDATE ChiTieuTuyenSinh SET soLuongChiTieu=$sl,khaNangTiepNhan=$max WHERE maKyTuyenSinh=$k AND maTruong=$t");

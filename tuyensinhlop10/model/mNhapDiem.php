@@ -97,24 +97,40 @@ class clsMNhapDiem
             }
         }
     }
-    // Truy vấn danh sách hoặc thông tin cần hiển thị.
-    public function selectMonThi($maKy, $maNhanSu)
+    private function phamViBaiThi($con, $maNhanSu)
     {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
-        $k = q($con, $maKy);
         $ns = q($con, $maNhanSu);
-        $sql = "SELECT DISTINCT m.maMonThi,m.tenMonThi,
-                    (k.trangThaiCongBoDiem=1 OR k.trangThai='Đã kết thúc') AS chiXem
-                FROM BaiThi b
+        return "FROM BaiThi b
                 JOIN PhamViCham v ON v.maBaiThi=b.maBaiThi
                 JOIN PhanCong p ON p.maPhanCong=v.maPhanCong AND p.maMonThi=b.maMonThi AND p.maKyTuyenSinh=b.maKyTuyenSinh
                 JOIN HoiDong h USING(maHoiDong)
                 JOIN KyTuyenSinh k ON k.maKyTuyenSinh=b.maKyTuyenSinh
                 JOIN MonThi m ON m.maMonThi=b.maMonThi
-                WHERE b.maKyTuyenSinh=$k AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy'
+                WHERE p.maNhanSu=$ns AND p.trangThai<>'Đã hủy'
                   AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi'
-                  AND h.loaiHoiDong='Chấm thi' AND (h.trangThai='Đang hoạt động' OR k.trangThai='Đã kết thúc')
+                  AND h.loaiHoiDong='Chấm thi' AND (h.trangThai='Đang hoạt động' OR k.trangThai='Đã kết thúc')";
+    }
+
+    public function selectKy($maNhanSu)
+    {
+        $p = new clsKetNoi();
+        $con = $p->moketnoi();
+        $phamVi = $this->phamViBaiThi($con, $maNhanSu);
+        $re = $con->query("SELECT DISTINCT k.maKyTuyenSinh,k.namHoc,k.namTuyenSinh,k.trangThai
+            $phamVi ORDER BY k.namTuyenSinh DESC");
+        $p->dongketnoi($con);
+        return $re;
+    }
+
+    public function selectMonThi($maKy, $maNhanSu)
+    {
+        $p = new clsKetNoi();
+        $con = $p->moketnoi();
+        $k = q($con, $maKy);
+        $phamVi = $this->phamViBaiThi($con, $maNhanSu);
+        $sql = "SELECT DISTINCT m.maMonThi,m.tenMonThi,
+                    (k.trangThaiCongBoDiem=1 OR k.trangThai='Đã kết thúc') AS chiXem
+                $phamVi AND b.maKyTuyenSinh=$k
                 ORDER BY m.tenMonThi";
         $re = $con->query($sql);
         $p->dongketnoi($con);
@@ -128,12 +144,13 @@ class clsMNhapDiem
         $k = q($con, $maKy);
         $ns = q($con, $maNhanSu);
         $subject = q($con, $maMonThi);
-        $sql = "SELECT DISTINCT b.maPhongThi
+        $sql = "SELECT DISTINCT b.maPhongThi,ph.tenPhongThi
                 FROM BaiThi b
                 JOIN PhamViCham v ON v.maBaiThi=b.maBaiThi
                 JOIN PhanCong p ON p.maPhanCong=v.maPhanCong AND p.maMonThi=b.maMonThi AND p.maKyTuyenSinh=b.maKyTuyenSinh
                 JOIN HoiDong h USING(maHoiDong)
                 JOIN KyTuyenSinh k ON k.maKyTuyenSinh=b.maKyTuyenSinh
+                JOIN PhongThi ph ON ph.maPhongThi=b.maPhongThi AND ph.maKyTuyenSinh=b.maKyTuyenSinh
                 WHERE b.maKyTuyenSinh=$k AND b.maMonThi=$subject AND p.maNhanSu=$ns
                   AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi'
                   AND p.trangThai<>'Đã hủy' AND h.loaiHoiDong='Chấm thi'

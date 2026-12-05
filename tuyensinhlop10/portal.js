@@ -85,3 +85,7 @@ for (const dialog of document.querySelectorAll('.portal-dialog')) {
         dialog.addEventListener('close', () => opener?.focus());
     }
 }
+
+for (const select of document.querySelectorAll('[data-nhapdiem-filter]')) {
+    select.addEventListener('change', () => select.form.requestSubmit());
+}

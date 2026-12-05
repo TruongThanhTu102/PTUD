@@ -6,7 +6,7 @@ if (!defined('APP_ENTRY')) {
 include_once("controller/cChiTieu.php");
 $p = new clsCCT();
 $ds = dsKy();
-$ky = chonKy($ds);
+$ky = chonKy($ds, !isset($_GET['ky']));
 // Lấy thời điểm xét tuyển của kỳ đang chọn, kể cả khi chưa có trường.
 $kyHienTai = null;
 while ($r = $ds->fetch_assoc()) {
@@ -62,7 +62,7 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
         if (isset($_POST['save'])) {
             kiemTraPost();
             $maTruong = $_POST['truong'] ?? '';
-            if (!is_string($maTruong) || $maTruong === '') {
+            if ($maTruong === '' || $maTruong !== $truong) {
                 throw new Exception('Vui lòng chọn trường THPT.');
             }
             $thongBao = $p->update($ky, $maTruong, $_POST['sl'] ?? '');
@@ -150,7 +150,11 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
                 <input type="hidden" name="page" value="chitieu">
                 <label>Kỳ tuyển sinh
                     <select name="ky">
-                        <?php luaChonKy($ds, $ky); ?>
+                        <?php while ($r = $ds->fetch_assoc()) { ?>
+                            <option value="<?php echo esc($r['maKyTuyenSinh']); ?>" <?php if ($ky == $r['maKyTuyenSinh']) echo 'selected'; ?>>
+                                <?php echo esc($r['tenKyTuyenSinh']); ?>
+                            </option>
+                        <?php } ?>
                     </select>
                 </label>
                 <button type="submit">Tra cứu</button>

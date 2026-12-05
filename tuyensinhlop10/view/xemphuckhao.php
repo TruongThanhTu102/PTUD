@@ -6,6 +6,7 @@ if (!defined('APP_ENTRY')) {
 }
 include_once 'controller/cQuanLyPhucKhao.php';
 $p = new clsCQLPK();
+// Mã nhân sự lấy từ phiên đăng nhập, không lấy từ dữ liệu người dùng gửi.
 $ns = $_SESSION['maNhanSu'] ?? '';
 if ($ns === '') {
     tb('Tài khoản chưa được liên kết với nhân sự.');
@@ -39,6 +40,7 @@ if (isset($_GET['ky'])) {
     }
 }
 $id = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
+$moPhanCong = ($_GET['mode'] ?? '') === 'assign';
 $mon = is_string($_GET['mon'] ?? null) ? $_GET['mon'] : '';
 $tt = is_string($_GET['tt'] ?? null) ? $_GET['tt'] : '';
 // Giá trị gốc dùng để truy vấn; trangThaiPK() chỉ đổi tên khi hiển thị.
@@ -46,7 +48,8 @@ $dsTrangThai = array('Đã gửi', 'Đã tiếp nhận', 'Đang chấm', 'Đã h
 if (!in_array($tt, $dsTrangThai, true)) {
     $tt = '';
 }
-$ve = '?' . http_build_query(['page' => 'phuckhao', 'ky' => $ky, 'mon' => $mon, 'tt' => $tt]);
+$ve = '?page=phuckhao&ky=' . urlencode($ky ?? '') . '&mon=' . urlencode($mon) . '&tt=' . urlencode($tt);
+$urlChiTiet = $ve . '&id=' . urlencode($id);
 $thongBao = '';
 $loi = '';
 
@@ -65,10 +68,10 @@ if ($ky && (isset($_POST['receive']) || isset($_POST['assign']))) {
             $pc1 = $_POST['pc1'] ?? '';
             $pc2 = $_POST['pc2'] ?? '';
             if (!is_string($pc1) || !is_string($pc2) || $pc1 === '' || $pc2 === '') {
-                throw new Exception('Vui lòng chọn đủ hai người chấm.');
+                throw new Exception('Vui lòng chọn đủ 02 người chấm phúc khảo.');
             }
             if ($pc1 === $pc2) {
-                throw new Exception('Phải chọn hai người chấm khác nhau.');
+                throw new Exception('Phải chọn 02 người chấm khác nhau.');
             }
             $p->update($ns, $ky, $id, $pc1, $pc2);
             $thongBao = 'Phân công người chấm phúc khảo thành công.';
@@ -77,7 +80,7 @@ if ($ky && (isset($_POST['receive']) || isset($_POST['assign']))) {
         if (isset($_POST['receive'])) {
             $loi = 'Tiếp nhận yêu cầu không thành công. Vui lòng thử lại.';
         } else {
-            $loi = 'Phân công người chấm phúc khảo không thành công. Vui lòng thử lại.';
+            $loi = 'Phân công không thành công. Vui lòng thử lại.';
         }
     } catch (Exception $e) {
         $loi = $e->getMessage();
@@ -104,8 +107,7 @@ if ($loi !== '') {
     tb($loi);
 }
 if (!$ky) {
-    tb('Tài khoản này chưa có phân công phúc khảo trong năm học đã chọn.');
-    if ($dsKy) { ?><a class="btn secondary" href="?page=phuckhao">Xem năm học được phân công</a><?php }
+    tb('Không có kỳ tuyển sinh hợp lệ thuộc phạm vi quản lý.');
     return;
 }
 ?>
@@ -138,17 +140,14 @@ if (!$ky) {
         <section class="panel">
             <h2>Tiếp nhận yêu cầu</h2>
             <p>Tiếp nhận yêu cầu trước khi phân công người chấm phúc khảo.</p>
-            <form method="post" action="<?php echo esc($ve . '&id=' . urlencode($id)); ?>" onsubmit="return confirm('Xác nhận tiếp nhận yêu cầu này?')">
+            <form method="post" action="<?php echo esc($urlChiTiet); ?>" onsubmit="return confirm('Xác nhận tiếp nhận yêu cầu này?')">
                 <?php token(); ?>
                 <button type="submit" name="receive">Tiếp nhận yêu cầu</button>
                 <a class="btn secondary" href="<?php echo esc($ve); ?>">Hủy</a>
             </form>
         </section>
-    <?php } elseif (!$r['chiXem'] && $r['trangThai'] === 'Đã tiếp nhận' && ($_GET['mode'] ?? '') === 'view') { ?>
-        <div class="record-actions">
-            <a class="btn" href="<?php echo esc($ve . '&id=' . urlencode($id)); ?>">Phân công</a>
-            <a class="btn secondary" href="<?php echo esc($ve); ?>">Quay lại danh sách</a>
-        </div>
+    <?php } elseif (!$r['chiXem'] && $r['trangThai'] === 'Đã tiếp nhận' && !$moPhanCong) { ?>
+        <a class="btn" href="<?php echo esc($urlChiTiet . '&mode=assign'); ?>">Phân công người chấm phúc khảo</a>
     <?php } elseif (!$r['chiXem'] && $r['trangThai'] === 'Đã tiếp nhận') { ?>
         <?php
         // Lấy những người đủ điều kiện từ Model, kiểm tra có đủ cặp cùng hội đồng.
@@ -169,10 +168,10 @@ if (!$ky) {
         <section class="panel">
             <h2>Phân công người chấm phúc khảo</h2>
             <?php if (!$enough) { ?>
-                <p>Không đủ hai người chấm phù hợp trong cùng hội đồng để phân công.</p>
+                <p>Không đủ người chấm phù hợp để phân công.</p>
             <?php } else { ?>
                 <p>Chọn hai người chấm khác nhau, đúng môn thi và cùng hội đồng.</p>
-                <form method="post" action="<?php echo esc($ve . '&id=' . urlencode($id)); ?>" onsubmit="return confirm('Xác nhận phân công hai người chấm?')">
+                <form method="post" action="<?php echo esc($urlChiTiet . '&mode=assign'); ?>" onsubmit="return confirm('Xác nhận phân công hai người chấm?')">
                     <?php token(); ?>
                     <div class="fields">
                         <?php foreach (array(1, 2) as $j) { ?>
@@ -189,7 +188,7 @@ if (!$ky) {
                         <?php } ?>
                     </div>
                     <p><button type="submit" name="assign">Xác nhận phân công</button>
-                        <a class="btn secondary" href="<?php echo esc($ve . '&id=' . urlencode($id) . '&mode=view'); ?>">Hủy</a>
+                        <a class="btn secondary" href="<?php echo esc($urlChiTiet); ?>">Hủy</a>
                     </p>
                 </form>
             <?php } ?>
@@ -212,6 +211,7 @@ if (!$ky) {
             <?php } ?>
         </section>
     <?php } ?>
+    <a class="btn secondary" href="<?php echo esc($ve); ?>">Quay lại danh sách</a>
 <?php } else { ?>
     <!-- Danh sách và bộ lọc dùng CSS chung; không hiển thị khi đang xem chi tiết. -->
     <section class="panel">
@@ -220,7 +220,11 @@ if (!$ky) {
             <input type="hidden" name="page" value="phuckhao">
             <label>Kỳ tuyển sinh
                 <select name="ky">
-                    <?php luaChonKy($dsKy, $ky); ?>
+                    <?php foreach ($dsKy as $k) { ?>
+                        <option value="<?php echo esc($k['maKyTuyenSinh']); ?>" <?php if ($ky == $k['maKyTuyenSinh']) echo 'selected'; ?>>
+                            <?php echo esc($k['tenKyTuyenSinh']); ?>
+                        </option>
+                    <?php } ?>
                 </select>
             </label>
             <label>Môn thi
@@ -245,7 +249,7 @@ if (!$ky) {
                 </select>
             </label>
             <button type="submit">Tra cứu</button>
-            <a class="btn secondary" href="<?php echo esc('?page=phuckhao&ky=' . urlencode($ky)); ?>">Đặt lại</a>
+            <a class="btn secondary" href="?page=phuckhao&amp;ky=<?php echo urlencode($ky); ?>">Đặt lại</a>
         </form>
         <?php $kq = $p->getAllPK($ns, $ky, $mon, $tt); ?>
         <p>Số yêu cầu hiển thị: <b><?php echo $kq->num_rows; ?></b></p>
@@ -277,17 +281,8 @@ if (!$ky) {
                             <td><?php echo esc(date('d/m/Y - H:i', strtotime($d['ngayYeuCau']))); ?></td>
                             <td><?php echo esc(trangThaiPK($d['trangThai'])); ?></td>
                             <td>
-                                <?php
-                                // Mở chi tiết để xác nhận; liên kết GET không thay đổi dữ liệu.
-                                $nut = 'Xem chi tiết';
-                                if (!$d['chiXem'] && $d['trangThai'] === 'Đã gửi') {
-                                    $nut = 'Tiếp nhận';
-                                } elseif (!$d['chiXem'] && $d['trangThai'] === 'Đã tiếp nhận') {
-                                    $nut = 'Phân công';
-                                }
-                                ?>
                                 <a class="action-btn" href="<?php echo esc($ve . '&id=' . urlencode($d['maYeuCau'])); ?>">
-                                    <?php echo $nut; ?>
+                                    Xem chi tiết
                                 </a>
                             </td>
                         </tr>

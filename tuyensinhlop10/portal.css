@@ -655,3 +655,44 @@ body:has(.portal-dialog:modal) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+
+.nhapdiem-filter {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    align-items: end;
+    gap: 16px;
+}
+
+.nhapdiem-filter label,
+.nhapdiem-filter select {
+    width: 100%;
+}
+
+.nhapdiem-bai-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.nhapdiem-bai-heading h2,
+.nhapdiem-bai-heading p {
+    margin: 0;
+}
+
+.nhapdiem-bai tbody th {
+    background: transparent;
+    font-variant-numeric: tabular-nums;
+}
+
+.nhapdiem-bai input[type="number"] {
+    width: 95px;
+    min-width: 0;
+}
+
+.nhapdiem-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16px;
+}
