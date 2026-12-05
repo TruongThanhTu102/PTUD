@@ -15,10 +15,14 @@ if (isset($_POST['save']) && !in_array($page, ['tracuu', 'thongke'], true)) {
     try {
         kiemTraPost();
         $p->save($page, $_POST, $ky);
-        tb('Đã lưu thao tác thành công.');
+        tb($page === 'nhapdiem' ? 'Nhập điểm thành công' : 'Đã lưu thao tác thành công.');
     } catch (Throwable $e) {
         error_log($e->getMessage());
-        tb($e instanceof mysqli_sql_exception ? 'Không thể lưu: kiểm tra dữ liệu trùng, ràng buộc hoặc thông tin đang được sử dụng.' : $e->getMessage());
+        if ($page === 'nhapdiem' && $e instanceof mysqli_sql_exception) {
+            tb('Nhập điểm không thành công. Vui lòng thử lại.');
+        } else {
+            tb($e instanceof mysqli_sql_exception ? 'Không thể lưu: kiểm tra dữ liệu trùng, ràng buộc hoặc thông tin đang được sử dụng.' : $e->getMessage());
+        }
     }
 }
 if (in_array($page, ['nhansu', 'rade', 'coithi', 'chamthi', 'hdpk'], true)) include 'view/nhapdanhmuc.php';

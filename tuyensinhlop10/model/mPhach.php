@@ -63,6 +63,22 @@ class clsMPhach
         $p->dongketnoi($con);
         return $re;
     }
+    // Tra cứu bài thi theo số phách trong kỳ tuyển sinh đang chọn.
+    public function selectPhachTheoSo($maKy, $maPhach)
+    {
+        $p = new clsKetNoi();
+        $con = $p->moketnoi();
+        $k = q($con, $maKy);
+        $phach = q($con, trim($maPhach));
+        $sql = "SELECT maBaiThi,maMonThi,maPhach,trangThai
+                FROM BaiThi
+                WHERE maKyTuyenSinh=$k
+                  AND maPhach=$phach
+                LIMIT 1";
+        $re = $con->query($sql);
+        $p->dongketnoi($con);
+        return $re;
+    }
     // Lấy thông tin môn thi từ database.
     public function selectMonThi($maKy)
     {

@@ -9,7 +9,44 @@ include_once("controller/cPhach.php");
 $p = new clsCPhach();
 include("view/chung.php");
 // UC17
+$soPhachTim = trim((string)($_GET['soPhach'] ?? ''));
 ?>
+<form class="tools" method="get">
+    <input type="hidden" name="page" value="phach">
+    <input type="hidden" name="ky" value="<?php echo esc($ky); ?>">
+    <label>Số phách
+        <input type="text" name="soPhach" value="<?php echo esc($soPhachTim); ?>" placeholder="Nhập số phách">
+    </label>
+    <button type="submit">Tra cứu bài thi</button>
+</form>
+
+<?php if ($soPhachTim !== '') {
+    $kqPhach = $p->getPhachTheoSo($ky, $soPhachTim);
+    if ($kqPhach->num_rows === 0) {
+        tb('Không tìm thấy bài thi có số phách này.');
+    } else {
+        $baiThi = $kqPhach->fetch_assoc();
+?>
+<div class="panel tablewrap">
+    <table>
+        <tr>
+            <th>Mã bài</th>
+            <th>Môn</th>
+            <th>Số phách</th>
+            <th>Trạng thái</th>
+        </tr>
+        <tr>
+            <td><?php echo esc($baiThi['maBaiThi']); ?></td>
+            <td><?php echo esc($baiThi['maMonThi']); ?></td>
+            <td><?php echo esc($baiThi['maPhach']); ?></td>
+            <td><?php echo esc($baiThi['trangThai']); ?></td>
+        </tr>
+    </table>
+</div>
+<?php
+    }
+} ?>
+
 <div class="panel tablewrap">
     <?php $kqBang = $p->getAllPhach($ky); ?>
     <table>
