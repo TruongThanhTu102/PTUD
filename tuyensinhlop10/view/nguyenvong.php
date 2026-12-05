@@ -6,7 +6,7 @@ if (!defined('APP_ENTRY')) {
 }
 include_once 'controller/cNguyenVong.php';
 $p = new clsCNguyenVong();
-$maThiSinh = $_SESSION['maThiSinh'] ?? '';
+$maThiSinh = ($_SESSION['maThiSinh'] ?? '');
 $dsKy = dsKy($maThiSinh);
 $ky = chonKy($dsKy);
 $hoso = $ky === '' ? null : $p->getHoSo($maThiSinh, $ky)->fetch_assoc();

@@ -20,4 +20,8 @@ class clsCThongKe
         $p = new clsMThongKe();
         return $p->selectTheoTruong($maKy);
     }
+    public function getPhoDiem($maKy, $maTruong = '')
+    {
+        return (new clsMThongKe())->selectPhoDiem($maKy, $maTruong);
+    }
 }

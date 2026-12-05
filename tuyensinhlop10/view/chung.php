@@ -4,7 +4,7 @@
 $ky = '';
 if (!in_array($page, ['nguoidung', 'nhansu', 'hoso_ts'])) {
     $ds = dsKy($role === 'TS' ? ($_SESSION['maThiSinh'] ?? '') : null);
-    $ky = chonKy($ds);
+    $ky = chonKy($ds, uuTienDangDienRa: $page === "nhapdiem");
 }
 function editlink($page, $id, $ky = '')
 {

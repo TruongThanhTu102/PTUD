@@ -46,10 +46,11 @@ while ($x = $ds->fetch_assoc()) {
 
 $mode = $ky === '' ? 'list' : ($_GET['mode'] ?? (isset($_GET['edit']) ? 'edit' : 'list'));
 $id = $_GET['edit'] ?? '';
+if ($thongBao !== '') $mode = 'list';
 
 // Xử lý nhập CSV trước khi truy vấn danh sách, nhưng hiển thị khối nhập ở dưới.
 $khoiNhap = '';
-if ($mode === 'list' && $ky !== '') {
+if (in_array($mode, ['list', 'import'], true) && $ky !== '') {
     ob_start();
     include 'view/nhapdanhmuc.php';
     $khoiNhap = ob_get_clean();
@@ -71,7 +72,7 @@ if ($mode === 'view' || $mode === 'edit') {
     <?php if ($loi !== '') { ?>
         <div class="alert error"><?php echo esc($loi); ?></div>
     <?php } ?>
-<?php if ($mode === 'list') { ?>
+<?php if ($mode !== 'view') { ?>
     <div class="page-title">
         <div>
             <h1>Quản lý nhân sự</h1>
@@ -84,7 +85,10 @@ if ($mode === 'view' || $mode === 'edit') {
             <?php if ($ky === '') { ?>
                 <button type="button" disabled>Thêm nhân sự</button>
             <?php } else { ?>
-                <a class="btn" href="<?php echo esc($urlDanhSach . '&mode=add'); ?>">Thêm nhân sự</a>
+                <div class="grading-header-actions">
+                    <a class="btn secondary" href="<?php echo esc($urlDanhSach . '&mode=import'); ?>" data-open-dialog="nhap-nhan-su" aria-haspopup="dialog">Nhập nhanh</a>
+                    <a class="btn" href="<?php echo esc($urlDanhSach . '&mode=add'); ?>" aria-haspopup="dialog">Thêm nhân sự</a>
+                </div>
             <?php } ?>
         </div>
         <?php if ($ky === '') { ?>
@@ -98,9 +102,7 @@ if ($mode === 'view' || $mode === 'edit') {
             <label>Kỳ tuyển sinh
                 <select name="ky" onchange="this.form.requestSubmit()" <?php if (!$coKy) echo 'disabled'; ?>>
                     <option value=""><?php echo $coKy ? 'Chọn kỳ tuyển sinh' : 'Chưa có kỳ tuyển sinh'; ?></option>
-                    <?php while ($k = $dsKyNhanSu->fetch_assoc()) { ?>
-                        <option value="<?php echo esc($k['maKyTuyenSinh']); ?>" <?php if ($k['maKyTuyenSinh'] === $ky) echo 'selected'; ?>><?php echo esc($k['tenKyTuyenSinh']); ?></option>
-                    <?php } ?>
+                    <?php luaChonKy($dsKyNhanSu, $ky); ?>
                 </select>
             </label>
             <label>Đơn vị công tác
@@ -186,7 +188,8 @@ if ($mode === 'view' || $mode === 'edit') {
         <p class="muted">Số nhân sự hiển thị: <?php echo $stt; ?></p>
     </section>
     <?php echo $khoiNhap; ?>
-<?php } elseif ($mode === 'view') { ?>
+<?php } ?>
+<?php if ($mode === 'view') { ?>
     <div class="page-title">
         <h1>Thông tin nhân sự</h1>
     </div>
@@ -222,10 +225,9 @@ if ($mode === 'view' || $mode === 'edit') {
         </form>
     </section>
 <?php } elseif ($mode === 'edit' || $mode === 'add') { ?>
-    <div class="page-title">
-        <h1><?php echo $mode === "edit" ? "Cập nhật nhân sự" : "Thêm nhân sự"; ?></h1>
-    </div>
-    <form class="panel" method="POST" action="<?php echo esc($urlDanhSach); ?>">
+    <?php moHopThoai('thao-tac-nhan-su', $mode === 'edit' ? 'Cập nhật nhân sự' : 'Thêm nhân sự', $urlDanhSach); ?>
+    <?php if ($loi !== '') tb($loi); ?>
+    <form method="POST">
         <?php token(); ?>
         <input type="hidden" name="act" value="<?php echo $mode === 'edit' ? 'update' : 'save'; ?>">
 
@@ -308,6 +310,7 @@ if ($mode === 'view' || $mode === 'edit') {
             <a class="btn secondary" href="<?php echo esc($urlDanhSach); ?>">Hủy</a>
         </div>
     </form>
+    </dialog>
 
 <?php } ?>
 </div>

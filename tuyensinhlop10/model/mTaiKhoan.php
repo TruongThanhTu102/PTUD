@@ -45,11 +45,8 @@ class clsMTK
                 JOIN VaiTro v ON v.maVaiTro = a.maVaiTro
                 JOIN VaiTroQuyen r ON r.maVaiTro = a.maVaiTro
                 JOIN QuyenTruyCap q ON q.maQuyen = r.maQuyen
-                LEFT JOIN TaiKhoanQuyen tq ON tq.maTaiKhoan=a.maTaiKhoan
-                    AND tq.maQuyen=q.maQuyen
                 WHERE a.maTaiKhoan = $id AND a.trangThai = 'Hoạt động'
-                AND v.trangThai = 'Hoạt động' AND q.trangThai = 'Hoạt động'
-                AND (a.maVaiTro <> 'ADMIN' OR tq.maQuyen IS NOT NULL)";
+                AND v.trangThai = 'Hoạt động' AND q.trangThai = 'Hoạt động'";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

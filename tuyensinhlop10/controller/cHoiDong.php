@@ -9,16 +9,10 @@ class clsCHoiDong
         return $p->save($page, $data, $ky);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getAllHD($maKy, $loaiHoiDong)
+    public function getPhanCong($maKy, $loaiHoiDong, $maMonThi = '', $chiDangHoatDong = false, array $filters = [])
     {
         $p = new clsMHoiDong();
-        return $p->selectAllHD($maKy, $loaiHoiDong);
-    }
-    // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getPhanCong($maKy, $loaiHoiDong, $maMonThi = '', $chiDangHoatDong = false)
-    {
-        $p = new clsMHoiDong();
-        return $p->selectPhanCong($maKy, $loaiHoiDong, $maMonThi, $chiDangHoatDong);
+        return $p->selectPhanCong($maKy, $loaiHoiDong, $maMonThi, $chiDangHoatDong, $filters);
     }
     // Lấy danh sách phân công ra đề của một nhân sự trong kỳ.
     public function getPhanCongRaDeNhanSu($maKy, $maNhanSu)
@@ -51,10 +45,10 @@ class clsCHoiDong
         return $p->selectPhongThi($maKy);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getBaiThi($maKy)
+    public function getBaiThi($maKy, $maPhanCong = '')
     {
         $p = new clsMHoiDong();
-        return $p->selectBaiThi($maKy);
+        return $p->selectBaiThi($maKy, $maPhanCong);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
     public function getPhanCongPK($maKy)

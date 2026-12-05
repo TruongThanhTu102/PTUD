@@ -70,9 +70,7 @@ if ($mode === 'import') {
         <label>Kỳ tuyển sinh
             <select name="ky" <?php if (!$coKy) echo 'disabled'; ?>>
                 <?php if (!$coKy) { ?><option value="">Chưa có kỳ tuyển sinh</option><?php } ?>
-                <?php while ($k = $dsKy->fetch_assoc()) { ?>
-                    <option value="<?php echo esc($k['maKyTuyenSinh']); ?>" <?php if ($ky === $k['maKyTuyenSinh']) echo 'selected'; ?>><?php echo esc($k['tenKyTuyenSinh']); ?></option>
-                <?php } ?>
+                <?php luaChonKy($dsKy, $ky); ?>
             </select>
         </label>
         <button type="submit" <?php if (!$coKy) echo 'disabled'; ?>>Xem</button>
@@ -128,14 +126,15 @@ if ($mode === 'import') {
             'email' => $record['email'] ?? '', 'status' => $record['trangThai'] ?? 'Hoạt động',
         ];
         ?>
-        <form class="panel" method="post">
+        <?php moHopThoai('thao-tac-truong', $edit ? 'Cập nhật trường' : 'Thêm trường', $url); ?>
+        <?php if ($error !== '') tb($error); ?>
+        <form method="post">
             <?php token(); ?>
             <input type="hidden" name="act" value="<?php echo $edit ? 'update' : 'create'; ?>">
             <?php if ($edit) { ?>
                 <input type="hidden" name="original_type" value="<?php echo esc($type); ?>">
                 <input type="hidden" name="id" value="<?php echo esc($record['maTruong']); ?>">
             <?php } ?>
-            <h2><?php echo $edit ? 'Cập nhật trường' : 'Thêm trường'; ?></h2>
             <div class="fields">
                 <label>Loại trường
                     <select name="type" required>
@@ -176,13 +175,15 @@ if ($mode === 'import') {
                 <a class="btn secondary" href="<?php echo esc($url); ?>">Hủy</a>
             </div>
         </form>
-    <?php } else { ?>
+        </dialog>
+    <?php } ?>
+    <?php if (!in_array($mode, ['view', 'delete'], true)) { ?>
         <section class="panel">
             <div class="list-head">
                 <h2>Danh sách trường <?php echo esc($type); ?></h2>
                 <div class="school-list-buttons">
-                    <a class="btn secondary" href="<?php echo esc($url . '&mode=add'); ?>">Thêm trường</a>
-                    <a class="btn" href="<?php echo esc($url . '&mode=import'); ?>">Nhập danh mục trường từ Excel</a>
+                    <a class="btn secondary" href="<?php echo esc($url . '&mode=add'); ?>" aria-haspopup="dialog">Thêm trường</a>
+                    <a class="btn" href="<?php echo esc($url . '&mode=import'); ?>" aria-haspopup="dialog">Nhập nhanh</a>
                 </div>
             </div>
             <form class="filter" method="get">
@@ -209,7 +210,7 @@ if ($mode === 'import') {
                             <td><?php echo esc($school['trangThai']); ?></td>
                             <td>
                                 <div class="record-actions">
-                                    <a class="action-btn" href="<?php echo esc($schoolUrl . '&mode=edit'); ?>">Sửa</a>
+                                    <a class="action-btn" href="<?php echo esc($schoolUrl . '&mode=edit'); ?>" aria-haspopup="dialog">Sửa</a>
                                     <a class="action-btn action-delete" href="<?php echo esc($schoolUrl . '&mode=delete'); ?>">Xóa</a>
                                 </div>
                             </td>

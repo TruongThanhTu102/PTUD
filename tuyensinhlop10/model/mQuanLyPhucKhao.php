@@ -3,16 +3,20 @@ include_once("ketnoi.php");
 class clsMQLPK
 {
     // Giới hạn yêu cầu theo kỳ, môn và hội đồng của tài khoản.
-    private function scope($con, $ns)
+    private function scope($con, $ns, bool $docLichSu = false)
     {
+        if ($ns === null || $ns === '') return '0=1';
         $s = q($con, $ns);
+        $hoiDongHopLe = $docLichSu ? "(hd.trangThai='Đang hoạt động' OR EXISTS (
+            SELECT 1 FROM KyTuyenSinh ky WHERE ky.maKyTuyenSinh=p.maKyTuyenSinh AND ky.trangThai='Đã kết thúc'
+        ))" : "hd.trangThai='Đang hoạt động'";
         // Khi đơn đã có người chấm, chỉ hội đồng được phân công mới được xem.
         return "EXISTS (
                     SELECT 1 FROM PhanCong p
                     JOIN HoiDong hd ON hd.maHoiDong=p.maHoiDong
                     JOIN NhanSu nn ON nn.maNhanSu=p.maNhanSu
                     WHERE p.maNhanSu=$s AND p.maKyTuyenSinh=b.maKyTuyenSinh AND p.maMonThi=b.maMonThi
-                      AND hd.loaiHoiDong='Phúc khảo' AND hd.trangThai='Đang hoạt động'
+                      AND hd.loaiHoiDong='Phúc khảo' AND $hoiDongHopLe
                       AND p.trangThai<>'Đã hủy' AND nn.trangThaiHoatDong='Đang hoạt động'
                       AND (
                           NOT EXISTS (
@@ -35,7 +39,8 @@ class clsMQLPK
         $sql = "SELECT DISTINCT k.* FROM KyTuyenSinh k
                        JOIN PhanCong p ON p.maKyTuyenSinh=k.maKyTuyenSinh
                        JOIN HoiDong hd ON hd.maHoiDong=p.maHoiDong
-                       WHERE p.maNhanSu=$s AND p.trangThai<>'Đã hủy' AND hd.loaiHoiDong='Phúc khảo' AND hd.trangThai='Đang hoạt động'
+                       WHERE p.maNhanSu=$s AND p.trangThai<>'Đã hủy' AND hd.loaiHoiDong='Phúc khảo'
+                         AND (hd.trangThai='Đang hoạt động' OR k.trangThai='Đã kết thúc')
                        ORDER BY k.namTuyenSinh DESC";
         $re = $con->query($sql);
         $p->dongketnoi($con);
@@ -50,9 +55,12 @@ class clsMQLPK
         $m = q($con, $mon);
         $t = q($con, $tt);
         $i = q($con, $id);
-        $scope = $this->scope($con, $ns);
-        $sql = "SELECT d.*,b.maPhach,b.maMonThi,b.maKyTuyenSinh,COALESCE(d.diemLucDangKy,b.diemSo) diemCongBo,mt.tenMonThi FROM DonPhucKhao d
+        $scope = $this->scope($con, $ns, true);
+        $sql = "SELECT d.*,b.maPhach,b.maMonThi,b.maKyTuyenSinh,COALESCE(d.diemLucDangKy,b.diemSo) diemCongBo,mt.tenMonThi,
+                       (ky.trangThai='Đã kết thúc' OR ky.trangThaiCongBoKetQua=1) AS chiXem
+                       FROM DonPhucKhao d
                        JOIN BaiThi b ON b.maBaiThi=d.maBaiThi
+                       JOIN KyTuyenSinh ky ON ky.maKyTuyenSinh=b.maKyTuyenSinh
                        JOIN MonThi mt ON mt.maMonThi=b.maMonThi
                        WHERE b.maKyTuyenSinh=$k AND ($m='' OR b.maMonThi=$m) AND ($t='' OR d.trangThai=$t) AND ($i='' OR d.maYeuCau=$i) AND $scope
                        ORDER BY d.ngayYeuCau DESC";
@@ -66,17 +74,41 @@ class clsMQLPK
         $s = q($con, $ns);
         $k = q($con, $ky);
         $m = q($con, $mon);
+        $phuTrach = $ns === null ? '' : " AND EXISTS (SELECT 1 FROM PhanCong a
+                       WHERE a.maNhanSu=$s AND a.maHoiDong=p.maHoiDong AND a.maMonThi=p.maMonThi AND a.trangThai<>'Đã hủy')";
         return "SELECT p.maPhanCong,p.maNhanSu,p.maHoiDong,n.hoTen FROM PhanCong p
                        JOIN NhanSu n ON n.maNhanSu=p.maNhanSu
                        JOIN ChuyenMon cm ON cm.maChuyenMon=n.maChuyenMon
                        JOIN MonThi mt ON mt.maMonThi=p.maMonThi
                        JOIN HoiDong hd ON hd.maHoiDong=p.maHoiDong
-                       WHERE p.maKyTuyenSinh=$k AND p.maMonThi=$m AND hd.loaiHoiDong='Phúc khảo' AND hd.trangThai='Đang hoạt động' AND n.trangThaiHoatDong='Đang hoạt động' AND cm.tenChuyenMon=mt.tenMonThi AND p.trangThai<>'Đã hủy' AND EXISTS (SELECT 1 FROM PhanCong a
-                       WHERE a.maNhanSu=$s AND a.maHoiDong=p.maHoiDong AND a.maMonThi=p.maMonThi AND a.trangThai<>'Đã hủy')";
+                       WHERE p.maKyTuyenSinh=$k AND p.maMonThi=$m AND hd.loaiHoiDong='Phúc khảo' AND hd.trangThai='Đang hoạt động' AND n.trangThaiHoatDong='Đang hoạt động' AND cm.tenChuyenMon=mt.tenMonThi AND p.trangThai<>'Đã hủy'$phuTrach";
+    }
+    // Tìm một cặp phân công cùng hội đồng trong năm học và môn thi đã chọn.
+    public function chonCapNhapTheoPhach(mysqli $con, string $ky, string $mon, string $ns1, string $ns2, string $hoiDong): array
+    {
+        $ma1 = q($con, $ns1);
+        $ma2 = q($con, $ns2);
+        $sql = $this->nguoiChamSQL($con, null, $ky, $mon) . " AND p.maNhanSu IN ($ma1,$ma2)";
+        if ($hoiDong !== '') $sql .= ' AND p.maHoiDong=' . q($con, $hoiDong);
+        $sql .= ' ORDER BY p.maHoiDong,p.maPhanCong FOR UPDATE';
+        $capTheoHoiDong = [];
+        $key1 = strtoupper($ns1);
+        $key2 = strtoupper($ns2);
+        foreach ($con->query($sql) as $pc) {
+            $maHD = $pc['maHoiDong'];
+            $capTheoHoiDong[$maHD][strtoupper($pc['maNhanSu'])] = $pc['maPhanCong'];
+            if (isset($capTheoHoiDong[$maHD][$key1], $capTheoHoiDong[$maHD][$key2])) {
+                return [$capTheoHoiDong[$maHD][$key1], $capTheoHoiDong[$maHD][$key2]];
+            }
+        }
+        throw new Exception('Hai cán bộ phải được phân công đúng môn, cùng hội đồng phúc khảo của năm học đã chọn.');
     }
     // Lấy danh sách người chấm đủ điều kiện.
     public function selectNguoi($ns, $ky, $mon)
     {
+        if ($ns === null || $ns === '') {
+            throw new Exception('Bạn không có quyền xem danh sách người chấm của toàn kỳ.');
+        }
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $re = $con->query($this->nguoiChamSQL($con, $ns, $ky, $mon));
@@ -90,7 +122,7 @@ class clsMQLPK
         $con = $p->moketnoi();
         $i = q($con, $id);
         $k = q($con, $ky);
-        $scope = $this->scope($con, $ns);
+        $scope = $this->scope($con, $ns, true);
         $sql = "SELECT pc.viTri,n.hoTen FROM PhanCongPhucKhao pc
                        JOIN NhanSu n ON n.maNhanSu=pc.maNhanSu
                        JOIN DonPhucKhao d ON d.maYeuCau=pc.maYeuCau
@@ -102,34 +134,43 @@ class clsMQLPK
         return $re;
     }
     // Kiểm tra điều kiện rồi cập nhật dữ liệu; transaction giữ dữ liệu cũ nếu lỗi.
-    public function mupdate($ns, $ky, $id, $pc1 = null, $pc2 = null)
+    public function mupdate($ns, $ky, $id, $pc1 = null, $pc2 = null, $conn = null, $act = 'assign')
     {
+        $nhapTheoPhach = $ns === null && $conn !== null && ($_SESSION['maVaiTro'] ?? '') === 'SO';
+        if (!$nhapTheoPhach && (!$ns || $act !== 'assign')) {
+            throw new Exception('Thao tác phúc khảo không hợp lệ.');
+        }
         $p = new clsKetNoi();
-        $con = $p->moketnoi();
+        $con = $conn ?? $p->moketnoi();
         $i = q($con, $id);
         $k = q($con, $ky);
-        $scope = $this->scope($con, $ns);
-        $con->begin_transaction();
+        $scope = $nhapTheoPhach ? '1=1' : $this->scope($con, $ns);
+        if (!$conn) $con->begin_transaction();
         try {
-            $r = $con->query("SELECT d.trangThai,b.maMonThi,k.trangThaiCongBoKetQua FROM DonPhucKhao d
+            $r = $con->query("SELECT d.trangThai,b.maMonThi,(k.trangThai='Đã kết thúc' OR k.trangThaiCongBoKetQua=1) AS chiXem FROM DonPhucKhao d
                        JOIN BaiThi b ON b.maBaiThi=d.maBaiThi
                        JOIN KyTuyenSinh k ON k.maKyTuyenSinh=b.maKyTuyenSinh
                        WHERE d.maYeuCau=$i AND b.maKyTuyenSinh=$k AND $scope FOR UPDATE")->fetch_assoc();
             if (!$r) {
                 throw new Exception('Yêu cầu ngoài phạm vi quản lý.');
             }
-            if ($r['trangThaiCongBoKetQua']) {
-                throw new Exception('Kỳ tuyển sinh đã công bố kết quả, không thể thay đổi phúc khảo.');
+            if ($r['chiXem']) {
+                throw new Exception('Phúc khảo của năm học này đã khóa.');
             }
-            if ($pc1 === null && $pc2 === null) {
+            if ($act === 'remove') {
+                if ($r['trangThai'] !== 'Đang chấm') throw new Exception('Chỉ xóa phân công của đơn đang chấm.');
+                $this->xoaCapChuaCham($con, $i);
+                $con->query("UPDATE DonPhucKhao SET trangThai='Đã tiếp nhận' WHERE maYeuCau=$i");
+                nhatKy($con, 'Xóa phân công phúc khảo', 'DonPhucKhao', $id);
+            } elseif ($pc1 === null && $pc2 === null) {
                 if ($r['trangThai'] !== 'Đã gửi') {
                     throw new Exception('Yêu cầu không còn chờ xử lý.');
                 }
                 $con->query("UPDATE DonPhucKhao SET trangThai='Đã tiếp nhận' WHERE maYeuCau=$i");
                 nhatKy($con, 'Tiếp nhận phúc khảo', 'DonPhucKhao', $id);
             } else {
-                if ($r['trangThai'] !== 'Đã tiếp nhận') {
-                    throw new Exception('Chỉ phân công đơn đã tiếp nhận.');
+                if ($r['trangThai'] !== ($act === 'replace' ? 'Đang chấm' : 'Đã tiếp nhận')) {
+                    throw new Exception($act === 'replace' ? 'Chỉ sửa phân công của đơn đang chấm.' : 'Chỉ phân công đơn đã tiếp nhận.');
                 }
                 if (!$pc1 || !$pc2) {
                     throw new Exception('Vui lòng chọn đủ 02 người chấm phúc khảo.');
@@ -152,6 +193,7 @@ class clsMQLPK
                 if (!$a || !$b || $a['maNhanSu'] === $b['maNhanSu'] || $a['maHoiDong'] !== $b['maHoiDong']) {
                     throw new Exception('Hai người chấm phải khác nhau, hợp lệ và cùng hội đồng.');
                 }
+                if ($act === 'replace') $this->xoaCapChuaCham($con, $i);
                 // Lưu hai người chấm độc lập cho cùng một yêu cầu.
                 $ns1 = q($con, $a['maNhanSu']);
                 $ns2 = q($con, $b['maNhanSu']);
@@ -162,13 +204,22 @@ class clsMQLPK
                 $con->query("UPDATE DonPhucKhao SET trangThai='Đang chấm' WHERE maYeuCau=$i");
                 nhatKy($con, 'Phân công phúc khảo', 'DonPhucKhao', $id);
             }
-            $con->commit();
+            if (!$conn) $con->commit();
         } catch (Throwable $e) {
-            $con->rollback();
+            if (!$conn) $con->rollback();
             throw $e;
         } finally {
-            $p->dongketnoi($con);
+            if (!$conn) $p->dongketnoi($con);
         }
+    }
+
+    private function xoaCapChuaCham($con, $id): void
+    {
+        if ($con->query("SELECT 1 FROM PhanCongPhucKhao WHERE maYeuCau=$id AND diemCham IS NOT NULL LIMIT 1 FOR UPDATE")->num_rows ||
+            $con->query("SELECT 1 FROM KetQuaPhucKhao WHERE maYeuCauPhucKhao=$id LIMIT 1 FOR UPDATE")->num_rows) {
+            throw new Exception('Bài phúc khảo đã có điểm.');
+        }
+        $con->query("DELETE FROM PhanCongPhucKhao WHERE maYeuCau=$id");
     }
     // Lấy thông tin môn thi từ database.
     public function selectMonThi()

@@ -7,7 +7,7 @@ if (!defined('APP_ENTRY')) {
 }
 include_once("controller/cDangKyPhucKhao.php");
 $p = new clsCDKPK();
-$ts = $_SESSION['maThiSinh'];
+$ts = ($_SESSION['maThiSinh'] ?? '');
 $ds = dsKy($ts);
 $ky = chonKy($ds);
 $selected = array();
@@ -127,7 +127,7 @@ if ($xemTruoc) {
         } elseif ($xemTruoc) { ?>
             <button name="gui">Xác nhận đăng ký</button>
             <button name="chonlai" class="secondary">Chọn lại</button>
-            <a class="btn secondary" href="?page=dangky&ky=<?php echo urlencode($ky); ?>">Hủy</a>
+            <a class="btn secondary" href="<?php echo esc('?page=dangky&ky=' . urlencode($ky)); ?>">Hủy</a>
         <?php } else { ?>
             <button name="preview">Xem danh sách đã chọn</button>
         <?php } ?>

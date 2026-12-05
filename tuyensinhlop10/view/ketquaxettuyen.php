@@ -9,7 +9,7 @@ if (!defined('APP_ENTRY')) {
 <?php
 include_once 'controller/cKetQuaXetTuyen.php';
 $p = new clsCKQXT();
-$ts = $_SESSION['maThiSinh'];
+$ts = ($_SESSION['maThiSinh'] ?? '');
 $ds = dsKy($ts);
 $ky = chonKy($ds);
 ?>
@@ -82,7 +82,7 @@ if (!isset($_GET['detail'])) {
 <h2>KHÔNG TRÚNG TUYỂN</h2>
 <?php } ?>
 
-<a class="btn" href="?page=ketqua&ky=<?php echo urlencode($ky); ?>&detail=1">Xem chi tiết kết quả</a>
+<a class="btn" href="<?php echo esc('?page=ketqua&ky=' . urlencode($ky) . '&detail=1'); ?>">Xem chi tiết kết quả</a>
 </section>
 <?php } else { ?>
 <section class="panel tablewrap">

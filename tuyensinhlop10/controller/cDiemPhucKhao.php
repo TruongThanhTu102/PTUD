@@ -9,10 +9,10 @@ class clsCDiemPhucKhao
         return $p->save($page, $data, $ky);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getDonChoCham($maKy, $maNhanSu)
+    public function getKyCoDon($maNhanSu)
     {
         $p = new clsMDiemPhucKhao();
-        return $p->selectDonChoCham($maKy, $maNhanSu);
+        return $p->selectKyCoDon($maNhanSu);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
     public function getAllDon($maKy, $maNhanSu)

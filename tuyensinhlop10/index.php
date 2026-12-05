@@ -94,11 +94,19 @@ $menu = array(
     'hdpk' => array('UC24', 'Quản lý hội đồng phúc khảo', 'SO', 'users'),
 );
 
+$nhomMenu = [
+    'Hồ sơ và tài khoản' => ['nguoidung', 'hoso', 'nhansu', 'hoso_ts'],
+    'Chuẩn bị tuyển sinh' => ['kythi', 'truong', 'chitieu', 'nguyenvong', 'dieuchinh'],
+    'Tổ chức kỳ thi' => ['diemthi', 'rade', 'coithi', 'chamthi', 'phach', 'nhapdiem'],
+    'Điểm thi và phúc khảo' => ['tracuu', 'dangky', 'hdpk', 'phuckhao', 'diempk'],
+    'Xét tuyển và báo cáo' => ['congbo', 'ketqua', 'thongke'],
+];
+
 // Lọc cả giao diện lẫn đường dẫn truy cập, không chỉ ẩn nút trên giao diện.
 $menuDuocPhep = array();
 foreach ($menu as $key => $m) {
-    if (($role == $m[2] || ($role == 'THPT' && $m[0] == 'UC16'))
-        && in_array($m[0], $quyen)
+    if (($role === $m[2] || ($role === 'THPT' && $m[0] === 'UC16'))
+        && in_array($m[0], $quyen, true)
     ) {
         $menuDuocPhep[$key] = $m;
     }
@@ -123,58 +131,75 @@ if ($role && $page == 'login') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hệ thống tuyển sinh lớp 10</title>
+    <title><?php echo esc($role ? ($menu[$page][1] ?? 'Tuyển sinh lớp 10') : 'Đăng nhập · Tuyển sinh lớp 10'); ?></title>
     <link rel="stylesheet" href="style.css?v=20261205-uc05-sua-theo-dong">
+    <link rel="stylesheet" href="portal.css?v=11">
+    <script src="portal.js?v=6" defer></script>
 </head>
 
 <body>
     <?php if (!$role) { ?>
         <?php include("view/login.php"); ?>
     <?php } else { ?>
-        <header class="header">
-            <div class="brand">
-                <a class="logo" href="index.php"><img src="image/school.svg" alt="Tuyển sinh"></a>
-                <div>
-                    <strong>HỆ THỐNG TUYỂN SINH LỚP 10</strong>
-                    <small>Cổng thông tin tuyển sinh trực tuyến</small>
+        <a class="skip-link" href="#noi-dung">Đến nội dung chính</a>
+        <div class="portal-shell">
+            <header class="portal-topbar">
+                <div class="portal-topbar-start">
+                    <button class="portal-menu-button secondary" type="button" aria-controls="portal-nav" aria-expanded="false">
+                        <span class="portal-menu-icon" aria-hidden="true"></span> Menu
+                    </button>
+                    <a class="portal-mobile-brand" href="index.php">Tuyển sinh lớp 10</a>
+                    <nav class="portal-breadcrumb" aria-label="Vị trí hiện tại">
+                        <a href="index.php">Tổng quan</a>
+                        <?php if ($page !== 'trangchu') { ?>
+                            <span aria-hidden="true">/</span>
+                            <span aria-current="page"><?php echo esc($menu[$page][1] ?? 'Tài khoản'); ?></span>
+                        <?php } ?>
+                    </nav>
                 </div>
-            </div>
-            <span class="header-note">CỔNG THÔNG TIN ĐIỆN TỬ</span>
-        </header>
-        <nav class="topnav">
-            <a href="index.php">Trang chủ</a>
-            <div class="right">
-                <?php if ($role) { ?>
-                    <!-- Menu tài khoản dùng HTML details, không cần JavaScript. -->
-                    <details class="user-dropdown">
-                        <summary><?php echo esc($hoTen); ?> <span>▾</span></summary>
-                        <div class="user-dropdown-menu">
-                            <small><?php echo esc($tenVaiTro); ?></small>
-                            <a href="?page=thongtincanhan">Thông tin cá nhân</a>
-                            <a href="?page=doimatkhau">Đổi mật khẩu</a>
-                            <a href="?page=nhatky">Nhật ký thao tác</a>
-                            <form method="POST" action="index.php">
-                                <?php token(); ?>
-                                <button name="logout">Đăng xuất</button>
-                            </form>
-                        </div>
-                    </details>
-                <?php } else { ?>
-                    <a class="btn" href="index.php?page=login">Đăng nhập</a>
-                <?php } ?>
-            </div>
-        </nav>
-        <div class="layout logged-in">
-            <aside class="sidebar">
-                <p class="sidebar-title">DANH MỤC CHỨC NĂNG</p>
-                <a class="side-link <?php if ($page == 'trangchu') echo 'active'; ?>" href="index.php">Tổng quan</a>
-                <?php foreach ($menuDuocPhep as $key => $m) { ?>
-                    <a class="side-link <?php if ($key == $page) echo 'active'; ?>" href="?page=<?php echo esc($key); ?>">
-                        <span><?php echo esc($m[1]); ?></span>
+                <details class="user-dropdown portal-account">
+                    <summary>
+                        <span class="portal-avatar" aria-hidden="true"><img src="image/users.svg" alt=""></span>
+                        <span class="portal-account-text"><strong><?php echo esc($hoTen); ?></strong><small><?php echo esc($tenVaiTro); ?></small></span>
+                        <span class="portal-chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="user-dropdown-menu">
+                        <a href="?page=thongtincanhan">Thông tin cá nhân</a>
+                        <a href="?page=doimatkhau">Đổi mật khẩu</a>
+                        <a href="?page=nhatky">Nhật ký thao tác</a>
+                        <form method="POST" action="index.php">
+                            <?php token(); ?>
+                            <button name="logout">Đăng xuất</button>
+                        </form>
+                    </div>
+                </details>
+            </header>
+            <aside id="portal-nav" class="portal-sidebar">
+                <a class="portal-brand" href="index.php">
+                    <span class="portal-brand-icon"><img src="image/school.svg" alt=""></span>
+                    <span><strong>Tuyển sinh lớp 10</strong><small>TP. Hồ Chí Minh</small></span>
+                </a>
+                <nav aria-label="Danh mục chức năng">
+                    <a class="side-link <?php if ($page === 'trangchu') echo 'active'; ?>" href="index.php"<?php if ($page === 'trangchu') echo ' aria-current="page"'; ?>>
+                        <img src="image/chart.svg" alt=""> Tổng quan
                     </a>
-                <?php } ?>
+                    <?php foreach ($nhomMenu as $nhom => $cacTrang) {
+                        $nhomDuocPhep = array_intersect($cacTrang, array_keys($menuDuocPhep));
+                        if (!$nhomDuocPhep) continue;
+                    ?>
+                        <div class="portal-nav-group">
+                            <p><?php echo esc($nhom); ?></p>
+                            <?php foreach ($nhomDuocPhep as $key) {
+                                $m = $menuDuocPhep[$key]; ?>
+                                <a class="side-link <?php if ($key === $page) echo 'active'; ?>" href="?page=<?php echo esc($key); ?>"<?php if ($key === $page) echo ' aria-current="page"'; ?>>
+                                    <img src="image/<?php echo esc($m[3]); ?>.svg" alt=""> <span><?php echo esc($m[1]); ?></span>
+                                </a>
+                            <?php } ?>
+                        </div>
+                    <?php } ?>
+                </nav>
             </aside>
-            <main class="content">
+            <main class="content portal-content" id="noi-dung" tabindex="-1">
                 <?php
                 if ($loi) {
                     tb($loi);
@@ -231,6 +256,9 @@ if ($role && $page == 'login') {
                             include("view/congbo.php");
                             break;
                         case 'rade':
+                        case 'coithi':
+                        case 'chamthi':
+                        case 'hdpk':
                             include("view/rade.php");
                             break;
                         case 'thongke':
@@ -245,20 +273,11 @@ if ($role && $page == 'login') {
                         case 'diempk':
                             include("view/diempk.php");
                             break;
-                        case 'coithi':
-                            include("view/rade.php");
-                            break;
-                        case 'chamthi':
-                            include("view/rade.php");
-                            break;
                         case 'nhansu':
                             include("view/nhansu.php");
                             break;
                         case 'phuckhao':
                             include("view/xemphuckhao.php");
-                            break;
-                        case 'hdpk':
-                            include("view/rade.php");
                             break;
                         default:
                             include("view/trangchu.php");
@@ -270,7 +289,6 @@ if ($role && $page == 'login') {
                 ?>
             </main>
         </div>
-        <footer class="footer">HỆ THỐNG TUYỂN SINH LỚP 10 <span>|</span> HỖ TRỢ THÍ SINH</footer>
     <?php } ?>
 </body>
 

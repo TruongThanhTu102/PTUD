@@ -13,7 +13,7 @@ class clsMNhapDiem
         }
         try {
             $k = q($c, $ky);
-            $ns = q($c, $_SESSION['maNhanSu'] ?? '');
+            $ns = q($c, ($_SESSION['maNhanSu'] ?? ''));
             $v = [];
             foreach ($data as $key => $value) if (is_string($value)) $v[$key] = q($c, trim($value));
             $id = $v['id'] ?? "''";
@@ -37,7 +37,7 @@ class clsMNhapDiem
                        WHERE b.maKyTuyenSinh=$k AND b.maMonThi=$subject AND b.maPhongThi=$room
                          AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy'
                          AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'
-                         AND k.trangThaiCongBoDiem=0
+                         AND k.trangThaiCongBoDiem=0 AND k.trangThai<>'Đã kết thúc'
                        LIMIT 1 FOR UPDATE");
                     if (!$assignedRoom->num_rows) {
                         throw new Exception('Phòng thi không thuộc phạm vi được phân công.');
@@ -67,11 +67,13 @@ class clsMNhapDiem
                          AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi'
                          AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy'
                          AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'
-                         AND k.trangThaiCongBoDiem=0 FOR UPDATE");
+                         AND k.trangThaiCongBoDiem=0 AND k.trangThai<>'Đã kết thúc' FOR UPDATE");
                         if (!$r->num_rows) {
                             throw new Exception('Bài thi không thuộc phạm vi chấm được phân công.');
                         }
                         $c->query("UPDATE BaiThi SET diemSo=$scoreSql,trangThai='Đã chấm' WHERE maBaiThi=$id");
+                        $c->query("UPDATE HoSoTuyenSinh h JOIN BaiThi b USING(maHoSo) SET h.daDuThi=1
+                            WHERE b.maBaiThi=$id AND h.daDuThi=0");
                         $dem++;
                     }
                     if ($dem === 0) throw new Exception('Chưa nhập điểm.');
@@ -102,7 +104,8 @@ class clsMNhapDiem
         $con = $p->moketnoi();
         $k = q($con, $maKy);
         $ns = q($con, $maNhanSu);
-        $sql = "SELECT DISTINCT m.maMonThi,m.tenMonThi
+        $sql = "SELECT DISTINCT m.maMonThi,m.tenMonThi,
+                    (k.trangThaiCongBoDiem=1 OR k.trangThai='Đã kết thúc') AS chiXem
                 FROM BaiThi b
                 JOIN PhamViCham v ON v.maBaiThi=b.maBaiThi
                 JOIN PhanCong p ON p.maPhanCong=v.maPhanCong AND p.maMonThi=b.maMonThi AND p.maKyTuyenSinh=b.maKyTuyenSinh
@@ -111,8 +114,7 @@ class clsMNhapDiem
                 JOIN MonThi m ON m.maMonThi=b.maMonThi
                 WHERE b.maKyTuyenSinh=$k AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy'
                   AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi'
-                  AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'
-                  AND k.trangThaiCongBoDiem=0
+                  AND h.loaiHoiDong='Chấm thi' AND (h.trangThai='Đang hoạt động' OR k.trangThai='Đã kết thúc')
                 ORDER BY m.tenMonThi";
         $re = $con->query($sql);
         $p->dongketnoi($con);
@@ -135,7 +137,7 @@ class clsMNhapDiem
                 WHERE b.maKyTuyenSinh=$k AND b.maMonThi=$subject AND p.maNhanSu=$ns
                   AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi'
                   AND p.trangThai<>'Đã hủy' AND h.loaiHoiDong='Chấm thi'
-                  AND h.trangThai='Đang hoạt động' AND k.trangThaiCongBoDiem=0
+                  AND (h.trangThai='Đang hoạt động' OR k.trangThai='Đã kết thúc')
                 ORDER BY b.maPhongThi";
         $re = $con->query($sql);
         $p->dongketnoi($con);
@@ -160,8 +162,7 @@ class clsMNhapDiem
                 WHERE b.maKyTuyenSinh=$k AND b.maMonThi=$subject AND b.maPhongThi=$room
                   AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi'
                   AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy'
-                  AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'
-                  AND k.trangThaiCongBoDiem=0
+                  AND h.loaiHoiDong='Chấm thi' AND (h.trangThai='Đang hoạt động' OR k.trangThai='Đã kết thúc')
                 ORDER BY b.maPhach";
         $re = $con->query($sql);
         $p->dongketnoi($con);

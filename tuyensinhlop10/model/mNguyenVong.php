@@ -5,6 +5,13 @@ class clsMNguyenVong
 {
     public const TOI_DA_NGUYEN_VONG = 3;
 
+    public static function phienBanDanhSach(array $rows): string
+    {
+        return hash('sha256', json_encode(array_map(static fn($nv) => [
+            $nv['maNguyenVong'], $nv['maTruong'], (int)$nv['thuTuNguyenVong'], $nv['trangThai'],
+        ], $rows), JSON_THROW_ON_ERROR));
+    }
+
     public static function themNguyenVong($danhSach, $maTruong, $thuTu)
     {
         if (!is_string($maTruong) || trim($maTruong) === '') {
@@ -39,22 +46,25 @@ class clsMNguyenVong
             if (!$dangKy && $page !== 'dieuchinh') {
                 throw new Exception('Thao tác không hợp lệ.');
             }
-            $h = $this->hoSoTheoKy($c, $_SESSION['maThiSinh'] ?? '', $ky, true)->fetch_assoc();
+            $h = $this->hoSoTheoKy($c, ($_SESSION['maThiSinh'] ?? ''), $ky, true)->fetch_assoc();
             $moc = $dangKy ? 'dangMoDangKy' : 'dangMoDieuChinh';
             if (!$h || !$h[$moc]) {
                 throw new Exception('Không trong thời gian cho phép.');
             }
 
             $hs = q($c, $h['maHoSo']);
-            $old = $c->query("SELECT maNguyenVong,maTruong,thuTuNguyenVong,trangThai FROM NguyenVong
+            $old = $c->query("SELECT maNguyenVong,maTruong,thuTuNguyenVong,trangThai,ngayDangKy FROM NguyenVong
                               WHERE maHoSo=$hs ORDER BY thuTuNguyenVong FOR UPDATE")->fetch_all(MYSQLI_ASSOC);
             $boSung = $dangKy && $h['trangThaiDuThi'] === 'Dự thi';
             $act = $data['act'] ?? 'save';
             if ($dangKy && !$boSung && ($h['trangThaiDuThi'] !== 'Chưa đăng ký' || $old)) {
                 throw new Exception('Lựa chọn dự thi đã được ghi nhận.');
             }
-            if (!$dangKy && !$old) {
+            if (!$dangKy && (!$old || $h['trangThaiDuThi'] !== 'Dự thi')) {
                 throw new Exception('Chưa có nguyện vọng.');
+            }
+            if (!$dangKy && isset($data['expected']) && $data['expected'] !== self::phienBanDanhSach($old)) {
+                throw new Exception('Danh sách đã thay đổi. Vui lòng xem lại nguyện vọng hiện tại trước khi điều chỉnh.');
             }
             if (in_array('Đã chốt', array_column($old, 'trangThai'), true)) {
                 throw new Exception('Nguyện vọng đã chốt.');
@@ -110,17 +120,32 @@ class clsMNguyenVong
             }
 
             $nguyenVongMoi = array_diff_key($danhSach, $hienCo);
+            $cuTheoTruong = [];
+            if (!$dangKy) {
+                foreach ($old as $nv) $cuTheoTruong[$nv['maTruong']] = $nv;
+                $biThayDoi = array_filter($old, static fn($nv) =>
+                    ($danhSach[$nv['thuTuNguyenVong']] ?? null) !== $nv['maTruong']);
+                if ($biThayDoi) $this->kiemTraKetQua($c, $biThayDoi);
+                // Giữ nguyên ID và ngày đăng ký của trường còn trong danh sách, kể cả khi chuyển thứ tự.
+                $nguyenVongMoi = array_diff_assoc($danhSach, array_column($old, 'maTruong', 'thuTuNguyenVong'));
+            }
             foreach ($nguyenVongMoi as $maTruong) {
                 $this->kiemTraTruongNhanNguyenVong($c, $k, $maTruong);
             }
             if (!$dangKy) {
-                $c->query("DELETE FROM NguyenVong WHERE maHoSo=$hs");
+                foreach ($biThayDoi as $nv) {
+                    $ma = q($c, $nv['maNguyenVong']);
+                    $c->query("DELETE FROM NguyenVong WHERE maHoSo=$hs AND maNguyenVong=$ma");
+                }
             }
             foreach ($nguyenVongMoi as $thuTu => $maTruong) {
-                $nv = q($c, maMoi('NV'));
+                $cu = $cuTheoTruong[$maTruong] ?? null;
+                $nv = q($c, $cu['maNguyenVong'] ?? maMoi('NV'));
+                $ngayDangKy = $cu ? q($c, $cu['ngayDangKy']) : 'NOW()';
+                $ngayCapNhat = $cu ? 'NOW()' : 'NULL';
                 $s = q($c, $maTruong);
-                $c->query("INSERT INTO NguyenVong(maNguyenVong,maHoSo,maKyTuyenSinh,maTruong,thuTuNguyenVong)
-                           VALUES($nv,$hs,$k,$s,$thuTu)");
+                $c->query("INSERT INTO NguyenVong(maNguyenVong,maHoSo,maKyTuyenSinh,maTruong,thuTuNguyenVong,ngayDangKy,ngayCapNhat)
+                           VALUES($nv,$hs,$k,$s,$thuTu,$ngayDangKy,$ngayCapNhat)");
             }
             $choice = q($c, $choice);
             $c->query("UPDATE HoSoTuyenSinh SET trangThaiDuThi=$choice WHERE maHoSo=$hs");
@@ -203,7 +228,7 @@ class clsMNguyenVong
     {
         $ts = q($con, $maThiSinh);
         $k = q($con, $maKy);
-        $sql = "SELECT h.*,k.ngayBatDauDangKy,k.ngayKetThucDangKy,
+        $sql = "SELECT h.*,k.ngayBatDauDangKy,k.ngayKetThucDangKy,k.ngayBatDauDieuChinh,k.ngayKetThucDieuChinh,
                        (NOW() BETWEEN k.ngayBatDauDangKy AND k.ngayKetThucDangKy) AS dangMoDangKy,
                        (NOW() BETWEEN k.ngayBatDauDieuChinh AND k.ngayKetThucDieuChinh) AS dangMoDieuChinh
                 FROM HoSoTuyenSinh h JOIN KyTuyenSinh k USING(maKyTuyenSinh)

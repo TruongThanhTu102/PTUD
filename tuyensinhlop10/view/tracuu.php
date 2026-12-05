@@ -9,7 +9,7 @@ include_once("controller/cTraCuuDiem.php");
 $p = new clsCTraCuuDiem();
 include("view/chung.php");
 // UC07
-        $maThiSinh = $_SESSION['maThiSinh'] ?? '';
+        $maThiSinh = ($_SESSION['maThiSinh'] ?? '');
         if ($maThiSinh === '' || $ky === '') {
             tb('Không tìm thấy hồ sơ thí sinh gắn với tài khoản đăng nhập.');
             return;

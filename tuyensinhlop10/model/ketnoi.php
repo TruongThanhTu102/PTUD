@@ -87,6 +87,14 @@ function tb($s)
 {
     echo '<p class="notice">' . esc($s) . '</p>';
 }
+function moHopThoai($id, $tieuDe, $quayLai, $mo = true, $rong = false)
+{
+    $class = $rong ? 'portal-dialog portal-dialog-wide' : 'portal-dialog';
+    echo '<dialog id="' . esc($id) . '" class="' . $class . '" aria-labelledby="' . esc($id) . '-title"' .
+        ($mo ? ' open data-open-on-load' : '') . '>';
+    echo '<div class="portal-dialog-header"><h2 id="' . esc($id) . '-title">' . esc($tieuDe) . '</h2>' .
+        '<a class="portal-dialog-close" href="' . esc($quayLai) . '" aria-label="Đóng hộp thoại" data-close-dialog>×</a></div>';
+}
 function trangThaiPK($s)
 {
     if ($s == 'Đã gửi') {
@@ -97,12 +105,28 @@ function trangThaiPK($s)
     }
     return $s;
 }
+function nhanNamHoc(array $ky): string
+{
+    if (preg_match('~^\s*(\d{4})\s*[-–—/]\s*(\d{4})\s*$~u', $ky['namHoc'] ?? '', $m)) {
+        return 'Năm học ' . $m[1] . ' - ' . $m[2];
+    }
+    $nam = (int)($ky['namTuyenSinh'] ?? 0);
+    return $nam > 0 ? 'Năm học ' . $nam . ' - ' . ($nam + 1) : 'Chưa xác định năm học';
+}
+
+function luaChonKy(mysqli_result|array $ds, string $ky): void
+{
+    $rows = $ds instanceof mysqli_result ? $ds->fetch_all(MYSQLI_ASSOC) : $ds;
+    foreach ($rows as $row) {
+        $maKy = $row['maKyTuyenSinh'];
+        echo '<option value="' . esc($maKy) . '"' . ($ky === $maKy ? ' selected' : '') . '>' . esc(nhanNamHoc($row)) . '</option>';
+    }
+}
+
 function kyChon($page, $ky, $ds)
 {
     echo '<form method="get" class="tools"><input type="hidden" name="page" value="' . esc($page) . '"><label>Kỳ tuyển sinh <select name="ky">';
-    while ($r = $ds->fetch_assoc()) {
-        echo '<option value="' . esc($r['maKyTuyenSinh']) . '" ' . ($ky == $r['maKyTuyenSinh'] ? 'selected' : '') . '>' . esc($r['tenKyTuyenSinh']) . '</option>';
-    }
+    luaChonKy($ds, $ky);
     echo '</select></label><button>Xem</button></form>';
 }
 function dsKy($ts = null)
@@ -117,23 +141,26 @@ function dsKy($ts = null)
     $c->close();
     return $r;
 }
-function chonKy($ds, $macDinhKyMoiNhat = true)
+function chonKy($ds, $macDinhKyMoiNhat = true, bool $uuTienDangDienRa = false)
 {
-    // Chỉ chọn kỳ có trong danh sách được phép truy cập.
-    $ky = '';
+    if ($ds->num_rows === 0) return '';
+    $ds->data_seek(0);
+    $kyMoiNhat = '';
+    $kyDangDienRa = '';
     $yeuCau = $_GET['ky'] ?? '';
-    if ($ds->num_rows > 0) {
-        $ds->data_seek(0);
-        while ($r = $ds->fetch_assoc()) {
-            if ($macDinhKyMoiNhat && $ky === '') $ky = $r['maKyTuyenSinh'];
-            if (is_string($yeuCau) && $r['maKyTuyenSinh'] === $yeuCau) {
-                $ky = $yeuCau;
-                break;
-            }
+    while ($r = $ds->fetch_assoc()) {
+        $maKy = $r['maKyTuyenSinh'];
+        if ($maKy === $yeuCau) {
+            $ds->data_seek(0);
+            return $maKy;
         }
-        $ds->data_seek(0);
+        if ($kyMoiNhat === '') $kyMoiNhat = $maKy;
+        if ($uuTienDangDienRa && $kyDangDienRa === '' && $r['trangThai'] === 'Đang diễn ra') {
+            $kyDangDienRa = $maKy;
+        }
     }
-    return $ky;
+    $ds->data_seek(0);
+    return $kyDangDienRa ?: ($macDinhKyMoiNhat ? $kyMoiNhat : '');
 }
 function doDai($s)
 {

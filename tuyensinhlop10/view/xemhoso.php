@@ -18,6 +18,8 @@ if ($cheDo === 'delete') {
 $tuKhoa = $_GET['ten'] ?? '';
 $maTruongLoc = $_GET['truong'] ?? '';
 $urlDanhSach = '?page=hoso&ky=' . urlencode($ky);
+$urlNhapHoSo = $urlDanhSach . ($tuKhoa !== '' ? '&ten=' . urlencode($tuKhoa) : '') .
+    ($maTruongLoc !== '' ? '&truong=' . urlencode($maTruongLoc) : '');
 $thongBao = '';
 $urlHoSoDaHuy = '';
 $loi = '';
@@ -152,17 +154,24 @@ try {
             </div>
         </div>
         <section class="panel">
-            <h2>Danh sách hồ sơ</h2>
+            <div class="list-head">
+                <h2>Danh sách hồ sơ</h2>
+                <?php if ($ky !== '') { ?>
+                    <a class="btn secondary" href="<?php echo esc($urlNhapHoSo . '&mode=import'); ?>" data-open-dialog="nhap-hoc-sinh" aria-haspopup="dialog">Nhập nhanh</a>
+                <?php } else { ?>
+                    <button class="secondary" type="button" disabled>Nhập nhanh</button>
+                <?php } ?>
+            </div>
             <form class="filter" method="get">
                 <input type="hidden" name="page" value="hoso">
                 <label>Kỳ tuyển sinh
                     <select name="ky" onchange="this.form.requestSubmit()" <?php if (!$coKyTuyenSinh) echo 'disabled'; ?>>
                         <option value=""><?php echo $coKyTuyenSinh ? 'Chọn kỳ tuyển sinh' : 'Chưa có kỳ tuyển sinh'; ?></option>
-                        <?php while ($k = $danhSachKy->fetch_assoc()) {
-                            if ($ky === $k['maKyTuyenSinh']) $tenKy = $k['tenKyTuyenSinh'];
-                            ?>
-                            <option value="<?php echo esc($k['maKyTuyenSinh']); ?>" <?php if ($ky == $k['maKyTuyenSinh']) echo 'selected'; ?>><?php echo esc($k['tenKyTuyenSinh']); ?></option>
-                        <?php } ?>
+                        <?php
+                        $cacKyHoSo = array_column($danhSachKy->fetch_all(MYSQLI_ASSOC), null, 'maKyTuyenSinh');
+                        if (isset($cacKyHoSo[$ky])) $tenKy = nhanNamHoc($cacKyHoSo[$ky]);
+                        luaChonKy($cacKyHoSo, $ky);
+                        ?>
                     </select>
                 </label>
                 <label>Tìm kiếm hồ sơ
@@ -232,13 +241,15 @@ try {
                 </table>
             </div>
         </section>
-        <section class="panel" id="nhap-hoc-sinh">
-            <h2>Nhập danh sách học sinh</h2>
-            <?php if ($ky === '') { ?>
-                <p class="muted"><?php echo $coKyTuyenSinh ? 'Chọn kỳ tuyển sinh trước khi tải file.' : 'Sở cần thiết lập kỳ tuyển sinh để bạn có thể tải file hồ sơ.'; ?></p>
-            <?php } ?>
+        <?php if ($ky !== '') {
+            $moNhap = $cheDo === 'import' || isset($_POST['preview'], $_FILES['excel']) || isset($_POST['confirm']) || isset($_POST['cancelimport']);
+            moHopThoai('nhap-hoc-sinh', 'Nhập nhanh hồ sơ học sinh', $urlNhapHoSo, $moNhap, true);
+            if ($moNhap && $thongBao !== '') tb($thongBao);
+            if ($moNhap && $loi !== '') tb($loi);
+        ?>
+            <p class="muted">Kỳ tuyển sinh nhận hồ sơ <strong><?php echo esc($tenKy); ?></strong></p>
             <a href="mau/mau_hoso.xlsx" download>Tải file mẫu Excel</a> · <a href="mau/mau_hoso.csv" download>CSV</a>
-            <form method="post" action="<?php echo esc($urlDanhSach); ?>" enctype="multipart/form-data" class="upload">
+            <form method="post" action="<?php echo esc($urlNhapHoSo . '&mode=import'); ?>" enctype="multipart/form-data" class="upload">
                 <?php token(); ?>
                 <input type="file" name="excel" accept=".xlsx,.csv" required <?php if ($ky === '') echo 'disabled'; ?>>
                 <button name="preview" <?php if ($ky === '') echo 'disabled'; ?>>Tải lên và kiểm tra</button>
@@ -250,7 +261,6 @@ try {
                 ?>
                 <h3>Bảng xem trước dữ liệu</h3>
                 <p><?php echo esc($dotNhap['file']); ?></p>
-                <p>Kỳ tuyển sinh nhận hồ sơ <strong><?php echo esc($tenKy); ?></strong></p>
                 <div class="scroll">
                     <table>
                         <thead>
@@ -306,13 +316,14 @@ try {
                         </tbody>
                     </table>
                 </div>
-                <form method="post" action="<?php echo esc($urlDanhSach . '#nhap-hoc-sinh'); ?>">
+                <form method="post" action="<?php echo esc($urlNhapHoSo . '&mode=import'); ?>">
                     <?php token(); ?>
                     <input type="hidden" name="kyImport" value="<?php echo esc($ky); ?>">
                     <button name="confirm" onclick="return confirm('Tạo hồ sơ cho tất cả dòng hợp lệ trong kỳ đang chọn?')">Xác nhận tạo hồ sơ hợp lệ</button>
                     <button class="secondary" name="cancelimport">Hủy</button>
                 </form>
             <?php } ?>
-        </section>
+        </dialog>
+        <?php } ?>
     <?php } ?>
 </div>
