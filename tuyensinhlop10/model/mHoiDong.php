@@ -245,9 +245,11 @@ class clsMHoiDong
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $k = q($con, $maKy);
-        $sql = "SELECT *
-                FROM PhongThi
-                WHERE maKyTuyenSinh=$k";
+        $sql = "SELECT r.*,d.tenDiemThi
+                FROM PhongThi r
+                JOIN DiemThi d ON d.maDiemThi=r.maDiemThi AND d.maKyTuyenSinh=r.maKyTuyenSinh
+                WHERE r.maKyTuyenSinh=$k
+                ORDER BY d.tenDiemThi,r.tenPhongThi";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

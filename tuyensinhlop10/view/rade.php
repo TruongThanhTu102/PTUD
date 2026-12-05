@@ -9,41 +9,46 @@ include_once("controller/cHoiDong.php");
 $p = new clsCHoiDong();
 include("view/so_chung.php");
 // UC15, UC20, UC21, UC24
-        $loai = array('rade' => 'Ra đề', 'coithi' => 'Coi thi', 'chamthi' => 'Chấm thi', 'hdpk' => 'Phúc khảo');
-        $loai = $loai[$page];
-        $isAssignmentManagementPage = in_array($page, ['rade', 'chamthi'], true);
-        $monLoc = $isAssignmentManagementPage && isset($_GET['subject']) && is_string($_GET['subject'])
-            ? trim($_GET['subject'])
-            : '';
-        $maNhanSuChiTiet = $isAssignmentManagementPage && isset($_GET['member']) && is_string($_GET['member'])
-            ? trim($_GET['member'])
-            : '';
-        $monOptions = array();
-        if ($isAssignmentManagementPage) {
-            $dsMon = $p->getMonThi($ky);
-            while ($mon = mysqli_fetch_assoc($dsMon)) {
-                $monOptions[] = $mon;
-            }
-        }
-        $hoiDongOptions = array();
-        $nhanSuOptions = array();
-        $phongThiOptions = array();
-        if ($page === 'chamthi') {
-            $dsHoiDong = $p->getAllHD($ky, $loai);
-            while ($hoiDong = mysqli_fetch_assoc($dsHoiDong)) {
-                $hoiDongOptions[] = $hoiDong;
-            }
-            $dsNhanSu = $p->getNhanSu();
-            while ($nhanSu = mysqli_fetch_assoc($dsNhanSu)) {
-                $nhanSuOptions[] = $nhanSu;
-            }
-            $dsPhongThi = $p->getPhongThi($ky);
-            while ($phongThi = mysqli_fetch_assoc($dsPhongThi)) {
-                $phongThiOptions[] = $phongThi;
-            }
-        }
+$loai = array('rade' => 'Ra đề', 'coithi' => 'Coi thi', 'chamthi' => 'Chấm thi', 'hdpk' => 'Phúc khảo');
+$loai = $loai[$page];
+
+// Chỉ bật tính năng lọc và xem chi tiết cho Ra đề và Chấm thi
+$isAdvancedPage = in_array($page, ['rade', 'chamthi'], true);
+$hasSiteRoom = in_array($page, ['chamthi', 'coithi'], true);
+$hasRoomColumn = $page !== 'rade';
+$assignmentColumnCount = 1 + ($isAdvancedPage ? 2 : 0) + 2
+    + ($hasSiteRoom ? 1 : 0) + ($hasRoomColumn ? 1 : 0) + 3;
+
+$monLoc = $isAdvancedPage && isset($_GET['subject']) && is_string($_GET['subject'])
+    ? trim($_GET['subject'])
+    : '';
+$maNhanSuChiTiet = $isAdvancedPage && isset($_GET['member']) && is_string($_GET['member'])
+    ? trim($_GET['member'])
+    : '';
+
+$monOptions = array();
+$dsMon = $p->getMonThi($ky);
+while ($mon = mysqli_fetch_assoc($dsMon)) {
+    $monOptions[] = $mon;
+}
+
+$hoiDongOptions = array();
+$nhanSuOptions = array();
+$phongThiOptions = array();
+$dsHoiDong = $p->getAllHD($ky, $loai);
+while ($hoiDong = mysqli_fetch_assoc($dsHoiDong)) {
+    $hoiDongOptions[] = $hoiDong;
+}
+$dsNhanSu = $p->getNhanSu();
+while ($nhanSu = mysqli_fetch_assoc($dsNhanSu)) {
+    $nhanSuOptions[] = $nhanSu;
+}
+$dsPhongThi = $p->getPhongThi($ky);
+while ($phongThi = mysqli_fetch_assoc($dsPhongThi)) {
+    $phongThiOptions[] = $phongThi;
+}
 ?>
-<?php if ($isAssignmentManagementPage) { ?>
+<?php if ($isAdvancedPage) { ?>
 <form class="panel tools" method="get">
     <input type="hidden" name="page" value="<?php echo esc($page); ?>">
     <input type="hidden" name="ky" value="<?php echo esc($ky); ?>">
@@ -74,19 +79,21 @@ include("view/so_chung.php");
     <?php } else { ?>
         <p><strong><?php echo $page === 'chamthi' ? 'Mã giáo viên:' : 'Mã cán bộ:'; ?></strong> <?php echo esc($dongDau['maNhanSu']); ?></p>
         <p><strong><?php echo $page === 'chamthi' ? 'Giáo viên:' : 'Họ tên:'; ?></strong> <?php echo esc($dongDau['hoTen']); ?></p>
-        <p><strong><?php echo $page === 'rade' ? 'Các môn được phân công ra đề:' : 'Môn chấm và phòng thi được phân công:'; ?></strong></p>
+        <p><strong><?php echo $page === 'rade' ? 'Các môn được phân công ra đề:' : 'Môn chấm, điểm thi và phòng thi được phân công:'; ?></strong></p>
         <ul>
             <li>
                 <?php echo esc($dongDau['tenMonThi']); ?> (<?php echo esc($dongDau['maMonThi']); ?>)
                 <?php if ($page === 'chamthi') { ?>
-                    — <?php echo esc($dongDau['tenPhongThi'] ?? ''); ?> (<?php echo esc($dongDau['maPhongThi'] ?? ''); ?>)
+                    — <?php echo esc($dongDau['tenDiemThi'] ?? ''); ?> (<?php echo esc($dongDau['maDiemThi'] ?? ''); ?>)
+                    — Phòng: <?php echo esc($dongDau['tenPhongThi'] ?? ''); ?> (<?php echo esc($dongDau['maPhongThi'] ?? ''); ?>)
                 <?php } ?>
             </li>
             <?php while ($mon = mysqli_fetch_assoc($chiTietPhanCong)) { ?>
                 <li>
                     <?php echo esc($mon['tenMonThi']); ?> (<?php echo esc($mon['maMonThi']); ?>)
                     <?php if ($page === 'chamthi') { ?>
-                        — <?php echo esc($mon['tenPhongThi'] ?? ''); ?> (<?php echo esc($mon['maPhongThi'] ?? ''); ?>)
+                        — <?php echo esc($mon['tenDiemThi'] ?? ''); ?> (<?php echo esc($mon['maDiemThi'] ?? ''); ?>)
+                        — Phòng: <?php echo esc($mon['tenPhongThi'] ?? ''); ?> (<?php echo esc($mon['maPhongThi'] ?? ''); ?>)
                     <?php } ?>
                 </li>
             <?php } ?>
@@ -137,146 +144,82 @@ include("view/so_chung.php");
         if ($page === 'rade') {
             echo 'Danh sách thành viên được phân công ra đề';
         } elseif ($page === 'chamthi') {
-            echo 'Danh sách giáo viên, môn và phòng được phân công chấm thi';
+            echo 'Danh sách giáo viên, môn, điểm thi và phòng được phân công chấm thi';
+        } elseif ($page === 'coithi') {
+            echo 'Danh sách nhân sự, môn, điểm thi và phòng được phân công coi thi';
         } else {
             echo 'Danh sách phân công';
         }
     ?></h2>
-    <?php $kqBang = $p->getPhanCong($ky, $loai, $monLoc, $isAssignmentManagementPage); ?>
+    <?php $kqBang = $p->getPhanCong($ky, $loai, $monLoc, $isAdvancedPage); ?>
     <table>
         <tr>
             <th>Mã phân công</th>
-            <?php if ($isAssignmentManagementPage) { ?><th>Mã cán bộ</th><?php } ?>
-            <?php if ($isAssignmentManagementPage) { ?><th>Hội đồng</th><?php } ?>
+            <?php if ($isAdvancedPage) { ?><th>Mã cán bộ</th><?php } ?>
+            <?php if ($isAdvancedPage) { ?><th>Hội đồng</th><?php } ?>
             <th><?php echo $page === 'chamthi' ? 'Giáo viên' : 'Nhân sự'; ?></th>
             <th><?php echo $page === 'chamthi' ? 'Môn chấm' : 'Môn'; ?></th>
-            <th>Phòng</th>
+            <?php if ($hasSiteRoom) { ?><th>Điểm thi</th><?php } ?>
+            <?php if ($hasRoomColumn) { ?><th>Phòng</th><?php } ?>
             <th>Vai trò</th>
             <th>Trạng thái</th>
-            <?php if ($isAssignmentManagementPage) { ?><th>Thao tác</th><?php } ?>
+            <th>Thao tác</th>
         </tr>
         <?php if (mysqli_num_rows($kqBang) == 0) { ?>
             <tr>
-<td colspan="<?php echo $isAssignmentManagementPage ? '9' : '6'; ?>" class="muted">Chưa có dữ liệu.</td>
+<td colspan="<?php echo $assignmentColumnCount; ?>" class="muted">Chưa có dữ liệu.</td>
 </tr>
         <?php } while ($dong = mysqli_fetch_assoc($kqBang)) { ?>
             <tr>
                 <td><?php echo esc($dong['maPhanCong'] ?? "—"); ?></td>
-                <?php if ($isAssignmentManagementPage) { ?><td><?php echo esc($dong['maNhanSu'] ?? "—"); ?></td><?php } ?>
-                <?php if ($isAssignmentManagementPage) { ?><td><?php echo esc(($dong['tenHoiDong'] ?? "—") . ' (' . ($dong['maHoiDong'] ?? '—') . ')'); ?></td><?php } ?>
+                <?php if ($isAdvancedPage) { ?><td><?php echo esc($dong['maNhanSu'] ?? "—"); ?></td><?php } ?>
+                <?php if ($isAdvancedPage) { ?><td><?php echo esc(($dong['tenHoiDong'] ?? "—") . ' (' . ($dong['maHoiDong'] ?? '—') . ')'); ?></td><?php } ?>
                 <td><?php echo esc($dong['hoTen'] ?? "—"); ?></td>
                 <td><?php echo esc($dong['tenMonThi'] ?? "—"); ?></td>
+                <?php if ($hasSiteRoom) { ?>
+                <td><?php echo esc(($dong['tenDiemThi'] ?? '') !== '' ? $dong['tenDiemThi'] . ' (' . $dong['maDiemThi'] . ')' : ($dong['maDiemThi'] ?? "—")); ?></td>
+                <?php } ?>
+                <?php if ($hasRoomColumn) { ?>
                 <td><?php echo esc(($dong['tenPhongThi'] ?? '') !== '' ? $dong['tenPhongThi'] . ' (' . $dong['maPhongThi'] . ')' : ($dong['maPhongThi'] ?? "—")); ?></td>
+                <?php } ?>
                 <td><?php echo esc($dong['vaiTro'] ?? "—"); ?></td>
                 <td><?php echo esc($dong['trangThai'] ?? "—"); ?></td>
-                <?php if ($isAssignmentManagementPage) {
-                    $urlChiTiet = '?page=' . urlencode($page) . '&ky=' . urlencode($ky);
-                    if ($monLoc !== '') {
-                        $urlChiTiet .= '&subject=' . urlencode($monLoc);
-                    }
-                    $urlChiTiet .= '&member=' . urlencode($dong['maNhanSu']) . '#member-details';
-                ?>
-                <td>
-                    <a href="<?php echo esc($urlChiTiet); ?>">Xem chi tiết</a>
+                
+                <!-- CỘT THAO TÁC -->
+                <td style="white-space: nowrap;">
+                    <?php if ($isAdvancedPage) {
+                        $urlChiTiet = '?page=' . urlencode($page) . '&ky=' . urlencode($ky);
+                        if ($monLoc !== '') {
+                            $urlChiTiet .= '&subject=' . urlencode($monLoc);
+                        }
+                        $urlChiTiet .= '&member=' . urlencode($dong['maNhanSu']) . '#member-details';
+                    ?>
+                        <a href="<?php echo esc($urlChiTiet); ?>" style="margin-right: 8px;">Xem</a>
+                    <?php } ?>
+                    
                     <?php if ($dong['trangThai'] !== 'Đã hủy') { ?>
-                    <details>
-                        <summary>Cập nhật</summary>
-                        <form method="post" <?php if (in_array($page, ['rade', 'chamthi'], true)) { ?>
-                            data-specialty-assignment="1"
-                            data-teacher-label="<?php echo $page === 'chamthi' ? 'giáo viên chấm' : 'nhân sự ra đề'; ?>"
-                            data-subject-label="<?php echo $page === 'chamthi' ? 'môn chấm' : 'môn ra đề'; ?>"
-                        <?php } ?>>
-                            <?php token(); ?>
-                            <input type="hidden" name="save" value="1">
-                            <input type="hidden" name="act" value="update">
-                            <input type="hidden" name="id" value="<?php echo esc($dong['maPhanCong']); ?>">
-                            <?php if ($page === 'rade') { ?>
-                            <input type="hidden" name="council" value="<?php echo esc($dong['maHoiDong']); ?>">
-                            <input type="hidden" name="staff" value="<?php echo esc($dong['maNhanSu']); ?>"
-                                data-major="<?php echo esc($dong['maChuyenMon'] ?? ''); ?>">
-                            <input type="hidden" name="role" value="<?php echo esc($dong['vaiTro']); ?>">
-                            <label>Môn ra đề
-                                <select name="subject" required>
-                                    <option value="">Chọn môn ra đề</option>
-                                    <?php foreach ($monOptions as $mon) { ?>
-                                        <option value="<?php echo esc($mon['maMonThi']); ?>"
-                                            data-major="<?php echo esc($mon['maChuyenMon'] ?? ''); ?>"
-                                            <?php echo $dong['maMonThi'] === $mon['maMonThi'] ? 'selected' : ''; ?>>
-                                            <?php echo esc($mon['tenMonThi']); ?>
-                                        </option>
-                                    <?php } ?>
-                                </select>
-                            </label>
-                            <?php } else { ?>
-                            <label>Hội đồng
-                                <select name="council" required>
-                                    <?php foreach ($hoiDongOptions as $hoiDong) { ?>
-                                        <option value="<?php echo esc($hoiDong['maHoiDong']); ?>"
-                                            <?php echo $dong['maHoiDong'] === $hoiDong['maHoiDong'] ? 'selected' : ''; ?>>
-                                            <?php echo esc($hoiDong['tenHoiDong'] . ' (' . $hoiDong['maHoiDong'] . ')'); ?>
-                                        </option>
-                                    <?php } ?>
-                                </select>
-                            </label>
-                            <label>Tên giáo viên chấm
-                                <select name="staff" required>
-                                    <?php foreach ($nhanSuOptions as $nhanSu) { ?>
-                                        <option value="<?php echo esc($nhanSu['maNhanSu']); ?>"
-                                            data-major="<?php echo esc($nhanSu['maChuyenMon'] ?? ''); ?>"
-                                            <?php echo $dong['maNhanSu'] === $nhanSu['maNhanSu'] ? 'selected' : ''; ?>>
-                                            <?php echo esc($nhanSu['hoTen'] . ' (' . $nhanSu['maNhanSu'] . ')'); ?>
-                                        </option>
-                                    <?php } ?>
-                                </select>
-                            </label>
-                            <label>Môn chấm
-                                <select name="subject" required>
-                                    <option value="">Chọn môn chấm</option>
-                                    <?php foreach ($monOptions as $mon) { ?>
-                                        <option value="<?php echo esc($mon['maMonThi']); ?>"
-                                            data-major="<?php echo esc($mon['maChuyenMon'] ?? ''); ?>"
-                                            <?php echo $dong['maMonThi'] === $mon['maMonThi'] ? 'selected' : ''; ?>>
-                                            <?php echo esc($mon['tenMonThi'] . ' (' . $mon['maMonThi'] . ')'); ?>
-                                        </option>
-                                    <?php } ?>
-                                </select>
-                            </label>
-                            <label>Phòng thi
-                                <select name="room" required>
-                                    <?php if (empty($dong['maPhongThi'])) { ?>
-                                        <option value="" selected>Chọn phòng thi</option>
-                                    <?php } ?>
-                                    <?php foreach ($phongThiOptions as $phongThi) { ?>
-                                        <option value="<?php echo esc($phongThi['maPhongThi']); ?>"
-                                            <?php echo $dong['maPhongThi'] === $phongThi['maPhongThi'] ? 'selected' : ''; ?>>
-                                            <?php echo esc($phongThi['tenPhongThi'] . ' (' . $phongThi['maPhongThi'] . ')'); ?>
-                                        </option>
-                                    <?php } ?>
-                                </select>
-                            </label>
-                            <label>Vai trò
-                                <input type="text" name="role" value="<?php echo esc($dong['vaiTro']); ?>" required>
-                            </label>
-                            <?php } ?>
-                            <button type="submit">Lưu thay đổi</button>
-                        </form>
-                    </details>
-                    <form method="post" onsubmit="return confirm('<?php echo $page === 'rade' ? 'Xác nhận loại thành viên khỏi hội đồng ra đề này?' : 'Xác nhận xóa phân công chấm thi này?'; ?>')">
+                    <!-- Nút Cập nhật -->
+                    <a href="#" class="action-btn" style="color: #19579b; margin-right: 8px;" onclick="showEditForm('<?php echo esc($dong['maPhanCong']); ?>', this); return false;">Cập nhật</a>
+                    
+                    <!-- Nút Hủy/Xóa (Dùng Form ẩn + confirm) -->
+                    <form method="post" style="display:inline;" onsubmit="return confirm('<?php echo $page === 'coithi' || $page === 'hdpk' ? 'Bạn có chắc chắn muốn HỦY phân công này?' : 'Bạn có chắc chắn muốn XÓA phân công này?'; ?>');">
                         <?php token(); ?>
                         <input type="hidden" name="save" value="1">
                         <input type="hidden" name="act" value="cancel">
                         <input type="hidden" name="id" value="<?php echo esc($dong['maPhanCong']); ?>">
-                        <button type="submit" class="secondary"><?php echo $page === 'rade' ? 'Xóa' : 'Xóa phân công'; ?></button>
+                        <button type="submit" class="action-btn action-delete" style="color: #a52b2b;"><?php echo $page === 'coithi' || $page === 'hdpk' ? 'Hủy' : 'Xóa'; ?></button>
                     </form>
+                    <?php } else { ?>
+                        <span class="muted" style="font-size: 12px;">(Đã hủy)</span>
                     <?php } ?>
                 </td>
-                <?php } ?>
             </tr>
         <?php } ?>
     </table>
 </div>
 
-<form class="panel so-form" method="POST" <?php if (in_array($page, ['rade', 'chamthi'], true)) { ?>
+<!-- FORM PHÂN CÔNG (Luôn hiện) -->
+<form class="panel so-form" method="POST" <?php if ($isAdvancedPage) { ?>
     data-specialty-assignment="1"
     data-teacher-label="<?php echo $page === 'chamthi' ? 'giáo viên chấm' : 'nhân sự ra đề'; ?>"
     data-subject-label="<?php echo $page === 'chamthi' ? 'môn chấm' : 'môn ra đề'; ?>"
@@ -291,8 +234,7 @@ include("view/so_chung.php");
         $dsChon = $p->getAllHD($ky, $loai);
         while ($chon = mysqli_fetch_assoc($dsChon)) {
 ?>
-                <option value="<?php echo esc($chon['maHoiDong']); ?>"
-                    <?php if ($chon['maHoiDong'] == ('')) echo "selected"; ?>>
+                <option value="<?php echo esc($chon['maHoiDong']); ?>">
                     <?php echo esc($chon['tenHoiDong']); ?> (<?php echo esc($chon['maHoiDong']); ?>)
                 </option>
             <?php } ?>
@@ -309,16 +251,15 @@ include("view/so_chung.php");
         }
         while ($chon = mysqli_fetch_assoc($dsChon)) {
 ?>
-                <option value="<?php echo esc($chon['maNhanSu']); ?>"
-                    data-major="<?php echo esc($chon['maChuyenMon'] ?? ''); ?>"
-                    <?php if ($chon['maNhanSu'] == ('')) echo "selected"; ?>>
+                <option value="<?php echo esc($chon['maNhanSu']); ?>" data-major="<?php echo esc($chon['maChuyenMon'] ?? ''); ?>" data-major-name="<?php echo esc($chon['tenChuyenMon'] ?? ''); ?>">
                     <?php echo esc($chon['hoTen']); ?> (<?php echo esc($chon['maNhanSu']); ?>)
+                    <?php if (!empty($chon['tenChuyenMon'])) { ?> — <?php echo esc($chon['tenChuyenMon']); ?><?php } ?>
                 </option>
             <?php } ?>
         </select>
     </label>
 
-    <label><?php echo $page === 'chamthi' ? 'Môn chấm' : 'Môn thi'; ?>
+    <label><?php echo $page === 'chamthi' ? 'Môn chấm (theo chuyên môn)' : 'Môn thi'; ?>
         <select name="subject" required>
             <?php if (in_array($page, ['rade', 'chamthi'], true)) { ?>
                 <option value=""><?php echo $page === 'chamthi' ? 'Chọn môn chấm' : 'Chọn môn ra đề'; ?></option>
@@ -327,24 +268,32 @@ include("view/so_chung.php");
         $dsChon = $p->getMonThi($ky);
         while ($chon = mysqli_fetch_assoc($dsChon)) {
 ?>
-                <option value="<?php echo esc($chon['maMonThi']); ?>"
-                    data-major="<?php echo esc($chon['maChuyenMon'] ?? ''); ?>"
-                    <?php if ($chon['maMonThi'] == ('')) echo "selected"; ?>>
+                <option value="<?php echo esc($chon['maMonThi']); ?>" data-major="<?php echo esc($chon['maChuyenMon'] ?? ''); ?>">
                     <?php echo esc($chon['tenMonThi']); ?> (<?php echo esc($chon['maMonThi']); ?>)
                 </option>
             <?php } ?>
         </select>
     </label>
-<?php if (in_array($page, ['coithi', 'chamthi'])) { ?>
-    <label>Phòng thi
+<?php if ($page === 'chamthi') { ?>
+    <label>Điểm thi | Phòng thi
         <select name="room" required>
-            <?php
-            $dsChon = $p->getPhongThi($ky);
-            while ($chon = mysqli_fetch_assoc($dsChon)) {
-?>
-                <option value="<?php echo esc($chon['maPhongThi']); ?>"
-                    <?php if ($chon['maPhongThi'] == ('')) echo "selected"; ?>>
-                    <?php echo esc($chon['tenPhongThi']); ?> (<?php echo esc($chon['maPhongThi']); ?>)
+            <option value="">Chọn điểm thi và phòng thi</option>
+            <?php foreach ($phongThiOptions as $phongThi) { ?>
+                <option value="<?php echo esc($phongThi['maPhongThi']); ?>">
+                    <?php echo esc($phongThi['tenDiemThi']); ?> (<?php echo esc($phongThi['maDiemThi']); ?>) |
+                    <?php echo esc($phongThi['tenPhongThi']); ?> (<?php echo esc($phongThi['maPhongThi']); ?>)
+                </option>
+            <?php } ?>
+        </select>
+    </label>
+<?php } elseif ($page === 'coithi') { ?>
+    <label>Điểm thi | Phòng thi
+        <select name="room" required>
+            <option value="">Chọn điểm thi và phòng thi</option>
+            <?php foreach ($phongThiOptions as $phongThi) { ?>
+                <option value="<?php echo esc($phongThi['maPhongThi']); ?>">
+                    <?php echo esc($phongThi['tenDiemThi']); ?> (<?php echo esc($phongThi['maDiemThi']); ?>) |
+                    <?php echo esc($phongThi['tenPhongThi']); ?> (<?php echo esc($phongThi['maPhongThi']); ?>)
                 </option>
             <?php } ?>
         </select>
@@ -357,148 +306,109 @@ include("view/so_chung.php");
     <button type="submit" name="save" value="1">Lưu phân công</button>
 </form>
 
-<?php if (!in_array($page, ['rade', 'chamthi'], true)) { ?>
-<form class="panel so-form" method="POST">
+<!-- FORM CẬP NHẬT (Mặc định ẩn) -->
+<div id="form-cap-nhat" class="panel so-form" style="display: none; border: 2px solid #19579b;">
     <h2>Cập nhật phân công</h2>
-    <?php token(); ?>
-    <input type="hidden" name="act" value="update">
+    <form method="POST" <?php if ($page === 'chamthi') { ?>data-specialty-assignment="1" data-teacher-label="giáo viên chấm" data-subject-label="môn chấm"<?php } ?>>
+        <?php token(); ?>
+        <input type="hidden" name="act" value="update">
+        <input type="hidden" name="save" value="1">
 
-    <label>Phân công cần sửa
-        <select name="id">
-            <?php
-        $dsChon = $p->getPhanCong($ky, $loai);
-        while ($chon = mysqli_fetch_assoc($dsChon)) {
-?>
-                <option value="<?php echo esc($chon['maPhanCong']); ?>"
-                    <?php if ($chon['maPhanCong'] == ('')) echo "selected"; ?>>
-                    <?php echo esc($chon['hoTen']); ?> (<?php echo esc($chon['maPhanCong']); ?>)
-                </option>
+        <label>Phân công cần sửa
+            <select name="id" id="edit-id" required>
+                <?php
+                $dsChon = $p->getPhanCong($ky, $loai);
+                while ($chon = mysqli_fetch_assoc($dsChon)) {
+                ?>
+                    <option value="<?php echo esc($chon['maPhanCong']); ?>"
+                        data-council="<?php echo esc($chon['maHoiDong'] ?? ''); ?>"
+                        data-staff="<?php echo esc($chon['maNhanSu'] ?? ''); ?>"
+                        data-subject="<?php echo esc($chon['maMonThi'] ?? ''); ?>"
+                        data-room="<?php echo esc($chon['maPhongThi'] ?? ''); ?>"
+                        data-role="<?php echo esc($chon['vaiTro'] ?? ''); ?>">
+                        <?php
+                        echo esc($chon['hoTen'] . ' (' . $chon['maPhanCong'] . ')');
+                        if ($hasSiteRoom) {
+                            echo esc(' — ' . ($chon['tenDiemThi'] ?? 'Chưa có điểm thi') . ' / ' . ($chon['tenPhongThi'] ?? 'Chưa có phòng'));
+                        }
+                        ?>
+                    </option>
+                <?php } ?>
+            </select>
+        </label>
+        
+        <div id="edit-fields">
+            <?php if ($page === 'rade') { ?>
+                <input type="hidden" name="council" value="">
+                <input type="hidden" name="staff" value="">
+                <input type="hidden" name="role" value="">
+                <label>Môn ra đề
+                    <select name="subject">
+                        <option value="">Chọn môn ra đề</option>
+                        <?php foreach ($monOptions as $mon) { ?>
+                            <option value="<?php echo esc($mon['maMonThi']); ?>"><?php echo esc($mon['tenMonThi']); ?></option>
+                        <?php } ?>
+                    </select>
+                </label>
+            <?php } else { ?>
+                <label>Hội đồng
+                    <select name="council">
+                        <?php foreach ($hoiDongOptions as $hoiDong) { ?>
+                            <option value="<?php echo esc($hoiDong['maHoiDong']); ?>"><?php echo esc($hoiDong['tenHoiDong'] . ' (' . $hoiDong['maHoiDong'] . ')'); ?></option>
+                        <?php } ?>
+                    </select>
+                </label>
+                <label>Nhân sự / Giáo viên
+                    <select name="staff">
+                        <?php foreach ($nhanSuOptions as $nhanSu) { ?>
+                            <option value="<?php echo esc($nhanSu['maNhanSu']); ?>"
+                                data-major="<?php echo esc($nhanSu['maChuyenMon'] ?? ''); ?>"
+                                data-major-name="<?php echo esc($nhanSu['tenChuyenMon'] ?? ''); ?>">
+                                <?php echo esc($nhanSu['hoTen'] . ' (' . $nhanSu['maNhanSu'] . ')'); ?>
+                                <?php if (!empty($nhanSu['tenChuyenMon'])) { ?> — <?php echo esc($nhanSu['tenChuyenMon']); ?><?php } ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                </label>
+                <label><?php echo $page === 'chamthi' ? 'Môn chấm (theo chuyên môn)' : 'Môn thi'; ?>
+                    <select name="subject">
+                        <?php foreach ($monOptions as $mon) { ?>
+                            <option value="<?php echo esc($mon['maMonThi']); ?>"
+                                data-major="<?php echo esc($mon['maChuyenMon'] ?? ''); ?>">
+                                <?php echo esc($mon['tenMonThi'] . ' (' . $mon['maMonThi'] . ')'); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                </label>
+                <label><?php echo $hasSiteRoom ? 'Điểm thi | Phòng thi' : 'Phòng thi'; ?>
+                    <select name="room" <?php if ($hasSiteRoom) { ?>required<?php } ?>>
+                        <?php if ($hasSiteRoom) { ?>
+                            <option value="">Chọn điểm thi và phòng thi</option>
+                        <?php } ?>
+                        <?php foreach ($phongThiOptions as $phongThi) { ?>
+                            <option value="<?php echo esc($phongThi['maPhongThi']); ?>">
+                                <?php if ($hasSiteRoom) { ?>
+                                    <?php echo esc($phongThi['tenDiemThi'] . ' (' . $phongThi['maDiemThi'] . ') | '); ?>
+                                <?php } ?>
+                                <?php echo esc($phongThi['tenPhongThi'] . ' (' . $phongThi['maPhongThi'] . ')'); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                </label>
+                <label>Vai trò
+                    <input type="text" name="role" value="">
+                </label>
             <?php } ?>
-        </select>
-    </label>
+        </div>
 
-    <label>Hội đồng
-        <select name="council">
-            <?php
-        $dsChon = $p->getAllHD($ky, $loai);
-        while ($chon = mysqli_fetch_assoc($dsChon)) {
-?>
-                <option value="<?php echo esc($chon['maHoiDong']); ?>"
-                    <?php if ($chon['maHoiDong'] == ('')) echo "selected"; ?>>
-                    <?php echo esc($chon['tenHoiDong']); ?> (<?php echo esc($chon['maHoiDong']); ?>)
-                </option>
-            <?php } ?>
-        </select>
-    </label>
+        <div style="margin-top: 15px;">
+            <button type="submit">Lưu thay đổi</button>
+            <button type="button" class="secondary" onclick="document.getElementById('form-cap-nhat').style.display='none';">Hủy bỏ</button>
+        </div>
+    </form>
+</div>
 
-    <label>Nhân sự
-        <select name="staff">
-            <?php
-        $dsChon = $p->getNhanSu();
-        while ($chon = mysqli_fetch_assoc($dsChon)) {
-?>
-                <option value="<?php echo esc($chon['maNhanSu']); ?>"
-                    <?php if ($chon['maNhanSu'] == ('')) echo "selected"; ?>>
-                    <?php echo esc($chon['hoTen']); ?> (<?php echo esc($chon['maNhanSu']); ?>)
-                </option>
-            <?php } ?>
-        </select>
-    </label>
-
-    <label>Môn thi
-        <select name="subject">
-            <?php
-        $dsChon = $p->getMonThi($ky);
-        while ($chon = mysqli_fetch_assoc($dsChon)) {
-?>
-                <option value="<?php echo esc($chon['maMonThi']); ?>"
-                    <?php if ($chon['maMonThi'] == ('')) echo "selected"; ?>>
-                    <?php echo esc($chon['tenMonThi']); ?> (<?php echo esc($chon['maMonThi']); ?>)
-                </option>
-            <?php } ?>
-        </select>
-    </label>
-<?php if (in_array($page, ['coithi', 'chamthi'])) { ?>
-    <label>Phòng thi
-        <select name="room">
-            <?php
-            $dsChon = $p->getPhongThi($ky);
-            while ($chon = mysqli_fetch_assoc($dsChon)) {
-?>
-                <option value="<?php echo esc($chon['maPhongThi']); ?>"
-                    <?php if ($chon['maPhongThi'] == ('')) echo "selected"; ?>>
-                    <?php echo esc($chon['tenPhongThi']); ?> (<?php echo esc($chon['maPhongThi']); ?>)
-                </option>
-            <?php } ?>
-        </select>
-    </label>
-<?php } ?>
-    <label>Vai trò
-        <input type="text" name="role" value="" required>
-    </label>
-
-    <button type="submit" name="save" value="1">Cập nhật phân công</button>
-</form>
-
-<form class="panel so-form" method="POST" onsubmit="return confirm('Bạn có chắc chắn muốn thực hiện thao tác này?')">
-    <h2>Hủy phân công</h2>
-    <?php token(); ?>
-    <input type="hidden" name="act" value="cancel">
-
-    <label>Phân công cần hủy
-        <select name="id">
-            <?php
-        $dsChon = $p->getPhanCong($ky, $loai);
-        while ($chon = mysqli_fetch_assoc($dsChon)) {
-?>
-                <option value="<?php echo esc($chon['maPhanCong']); ?>"
-                    <?php if ($chon['maPhanCong'] == ('')) echo "selected"; ?>>
-                    <?php echo esc($chon['hoTen']); ?> (<?php echo esc($chon['maPhanCong']); ?>)
-                </option>
-            <?php } ?>
-        </select>
-    </label>
-
-    <button type="submit" name="save" value="1">Hủy phân công</button>
-</form>
-<?php } ?>
-<?php if ($page === 'chamthi') { ?>
-<form class="panel so-form" method="POST">
-    <h2>Phân công phạm vi chấm</h2>
-    <?php token(); ?>
-    <input type="hidden" name="act" value="scope">
-
-    <label>Phân công
-        <select name="id">
-            <?php
-            $dsChon = $p->getPhanCong($ky, $loai, '', true);
-            while ($chon = mysqli_fetch_assoc($dsChon)) {
-?>
-                <option value="<?php echo esc($chon['maPhanCong']); ?>"
-                    <?php if ($chon['maPhanCong'] == ('')) echo "selected"; ?>>
-                    <?php echo esc($chon['hoTen']); ?> (<?php echo esc($chon['maPhanCong']); ?>)
-                </option>
-            <?php } ?>
-        </select>
-    </label>
-
-    <label>Bài thi
-        <select name="paper">
-            <?php
-            $dsChon = $p->getBaiThi($ky);
-            while ($chon = mysqli_fetch_assoc($dsChon)) {
-?>
-                <option value="<?php echo esc($chon['maBaiThi']); ?>"
-                    <?php if ($chon['maBaiThi'] == ('')) echo "selected"; ?>>
-                    <?php echo esc($chon['ten']); ?> (<?php echo esc($chon['maBaiThi']); ?>)
-                </option>
-            <?php } ?>
-        </select>
-    </label>
-
-    <button type="submit" name="save" value="1">Gán phạm vi chấm</button>
-</form>
-<?php } if ($page === 'hdpk') { ?>
+<?php if ($page === 'hdpk') { ?>
 <div class="panel tablewrap">
     <?php $kqBang = $p->getPhanCongPK($ky); ?>
     <table>
@@ -530,6 +440,32 @@ include("view/so_chung.php");
         }
 ?>
 <?php if (isset($soImportHtml)) echo $soImportHtml; ?>
+
+<script>
+// Hàm hiển thị form cập nhật và tự động chọn đúng người
+function showEditForm(maPhanCong, element) {
+    const formContainer = document.getElementById('form-cap-nhat');
+    const assignmentSelect = document.getElementById('edit-id');
+    formContainer.style.display = 'block';
+    assignmentSelect.value = maPhanCong;
+
+    const assignment = assignmentSelect.options[assignmentSelect.selectedIndex];
+    const editForm = formContainer.querySelector('form');
+    if (assignment) {
+        ['council', 'staff', 'room', 'role'].forEach((name) => {
+            const field = editForm.querySelector(`[name="${name}"]`);
+            if (field) field.value = assignment.dataset[name] || '';
+        });
+        const staff = editForm.querySelector('select[name="staff"]');
+        if (staff) staff.dispatchEvent(new Event('change'));
+        const subject = editForm.querySelector('select[name="subject"]');
+        if (subject) subject.value = assignment.dataset.subject || '';
+    }
+
+    formContainer.scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+
 <?php if (in_array($page, ['rade', 'chamthi'], true)) { ?>
 <script>
 (() => {
@@ -544,6 +480,9 @@ include("view/so_chung.php");
             const specialty = selectedTeacher
                 ? (selectedTeacher.dataset.major || '')
                 : (fixedTeacher.dataset.major || '');
+            const specialtyName = selectedTeacher
+                ? (selectedTeacher.dataset.majorName || '')
+                : (fixedTeacher.dataset.majorName || '');
             const previousSubject = subject.value;
             const placeholder = subject.querySelector('option[value=""]');
             let keepsPrevious = false;
@@ -568,7 +507,7 @@ include("view/so_chung.php");
                 placeholder.textContent = specialty === ''
                     ? `Chọn ${teacherLabel} trước`
                     : (hasAvailableSubject
-                        ? `Chọn ${subjectLabel}`
+                        ? `${subjectLabel.charAt(0).toUpperCase()}${subjectLabel.slice(1)} phù hợp: ${specialtyName || specialty}`
                         : `${teacherLabel.charAt(0).toUpperCase()}${teacherLabel.slice(1)} chưa có ${subjectLabel} phù hợp trong kỳ`);
             }
 
@@ -580,6 +519,7 @@ include("view/so_chung.php");
 
         if (teacher) teacher.addEventListener('change', syncSubjects);
         syncSubjects();
+        window.addEventListener('pageshow', syncSubjects);
     });
 })();
 </script>
