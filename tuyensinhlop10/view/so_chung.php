@@ -15,7 +15,17 @@ if (isset($_POST['save']) && !in_array($page, ['tracuu', 'thongke'], true)) {
     try {
         kiemTraPost();
         $p->save($page, $_POST, $ky);
-        tb('Đã lưu thao tác thành công.');
+        if ($page === 'rade' && ($_POST['act'] ?? '') === 'update') {
+            tb('Cập nhật phân công thành công.');
+        } elseif ($page === 'rade' && ($_POST['act'] ?? '') === 'cancel') {
+            tb('Loại thành viên khỏi hội đồng thành công.');
+        } elseif ($page === 'chamthi' && ($_POST['act'] ?? '') === 'update') {
+            tb('Cập nhật phân công chấm thi thành công.');
+        } elseif ($page === 'chamthi' && ($_POST['act'] ?? '') === 'cancel') {
+            tb('Xóa phân công chấm thi thành công.');
+        } else {
+            tb('Đã lưu thao tác thành công.');
+        }
     } catch (Throwable $e) {
         error_log($e->getMessage());
         tb($e instanceof mysqli_sql_exception ? 'Không thể lưu: kiểm tra dữ liệu trùng, ràng buộc hoặc thông tin đang được sử dụng.' : $e->getMessage());
