@@ -123,10 +123,10 @@ class clsMHS
                 // Giữ thông tin dự thi để tra cứu lịch sử của hồ sơ.
                 $db->query("UPDATE HoSoTuyenSinh SET trangThai='Đã hủy' WHERE maHoSo=$i AND maKyTuyenSinh=$k");
             } else {
-                // Chỉ cập nhật các trường có trong giao diện mẫu. CCCD không được sửa.
                 $ten = trim($data['hoTen'] ?? '');
                 $ngay = trim($data['ngaySinh'] ?? '');
                 $gt = $data['gioiTinh'] ?? '';
+                $cccd = $data['CCCD'] ?? '';
                 $sdt = trim($data['soDienThoai'] ?? '');
                 $email = trim($data['email'] ?? '');
                 $diaChi = trim($data['diaChi'] ?? '');
@@ -139,6 +139,9 @@ class clsMHS
                 }
                 if ($gt !== '0' && $gt !== '1' && $gt !== '2') {
                     throw new Exception('Giới tính không hợp lệ.');
+                }
+                if (!is_string($cccd) || !preg_match('/\A[0-9]{12}\z/', $cccd)) {
+                    throw new Exception('CCCD phải có đúng 12 chữ số.');
                 }
                 if ($sdt != '' && (strlen($sdt) != 10 || !ctype_digit($sdt) || $sdt[0] != '0')) {
                     throw new Exception('Số điện thoại phải có 10 chữ số, bắt đầu bằng 0.');
@@ -163,13 +166,23 @@ class clsMHS
                 }
                 $ten = q($db, $ten);
                 $ngay = q($db, $ngay);
+                $cccd = q($db, $cccd);
                 $sdt = q($db, $sdt);
                 $email = q($db, $email);
                 $diaChi = q($db, $diaChi);
                 $ts = q($db, $h['maThiSinh']);
-                $sql = "UPDATE ThiSinh SET hoTen=$ten, ngaySinh=$ngay, gioiTinh=$gt,
+                // CCCD thuộc bản ghi thí sinh dùng chung cho hồ sơ của các kỳ.
+                $sql = "UPDATE ThiSinh SET hoTen=$ten, ngaySinh=$ngay, gioiTinh=$gt, CCCD=$cccd,
                         soDienThoai=$sdt, email=$email, diaChi=$diaChi WHERE maThiSinh=$ts";
-                $db->query($sql);
+                try {
+                    $db->query($sql);
+                } catch (mysqli_sql_exception $e) {
+                    // Ràng buộc duy nhất trong MySQL chặn CCCD trùng cả khi cập nhật đồng thời.
+                    if ($e->getCode() === 1062) {
+                        throw new Exception('CCCD đã được sử dụng cho thí sinh khác.', 0, $e);
+                    }
+                    throw $e;
+                }
             }
             if ($huy) {
                 nhatKy($db, 'Hủy hồ sơ', 'HoSoTuyenSinh', $id);

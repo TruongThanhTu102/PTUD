@@ -75,6 +75,7 @@ while ($m = mysqli_fetch_assoc($kq)) {
         }
     }
 }
+// Nếu một môn vừa mất điều kiện, trở về danh sách để thí sinh chọn lại.
 if ($xemTruoc) {
     foreach ($selected as $ma) {
         if (!in_array($ma, $monHopLe)) {

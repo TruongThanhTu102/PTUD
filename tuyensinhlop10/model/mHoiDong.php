@@ -31,21 +31,6 @@ class clsMHoiDong
                         $c->query("INSERT INTO HoiDong(maHoiDong,maKyTuyenSinh,tenHoiDong,loaiHoiDong,ngayThanhLap) VALUES($id,$k,{$v['name']},$type,CURDATE())");
                         break;
                     }
-                    if ($act === 'scope') {
-                        if ($page !== 'chamthi') {
-                            throw new Exception('Sai chức năng.');
-                        }
-                        $c->query("INSERT INTO PhamViCham SELECT p.maPhanCong,b.maBaiThi FROM PhanCong p
-                       JOIN HoiDong h USING(maHoiDong)
-                       JOIN BaiThi b ON b.maKyTuyenSinh=p.maKyTuyenSinh AND b.maMonThi=p.maMonThi
-                       WHERE p.maPhanCong=$id AND p.maKyTuyenSinh=$k AND h.loaiHoiDong=$type
-                         AND h.trangThai='Đang hoạt động' AND p.trangThai<>'Đã hủy'
-                         AND b.maBaiThi={$v['paper']} AND (p.maPhongThi IS NULL OR p.maPhongThi=b.maPhongThi)");
-                        if (!$c->affected_rows) {
-                            throw new Exception('Phạm vi không hợp lệ.');
-                        }
-                        break;
-                    }
                     if ($act === 'cancel') {
                         if ($c->query("SELECT maYeuCau FROM PhanCongPhucKhao WHERE maPhanCong=$id")->num_rows) {
                             throw new Exception('Phân công đang được sử dụng trong phúc khảo.');
@@ -58,6 +43,9 @@ class clsMHoiDong
                             throw new Exception('Không tìm thấy phân công hoặc đã hủy.');
                         }
                         break;
+                    }
+                    if (!in_array($act, ['assign', 'save', 'update'], true)) {
+                        throw new Exception('Thao tác không hợp lệ.');
                     }
                     $room = ($data['room'] ?? '') !== '' ? $v['room'] : 'NULL';
                     $site = 'NULL';
@@ -160,12 +148,13 @@ class clsMHoiDong
         $loai = q($con, $loaiHoiDong);
         $mon = $maMonThi !== '' ? ' AND p.maMonThi=' . q($con, $maMonThi) : '';
         $trangThai = $chiDangHoatDong ? " AND p.trangThai<>'Đã hủy'" : '';
-        $sql = "SELECT p.*,h.tenHoiDong,n.hoTen,n.maChuyenMon,m.tenMonThi,r.tenPhongThi
+        $sql = "SELECT p.*,h.tenHoiDong,n.hoTen,n.maChuyenMon,m.tenMonThi,r.tenPhongThi,d.tenDiemThi
                 FROM PhanCong p
                 JOIN HoiDong h USING(maHoiDong)
                 JOIN NhanSu n USING(maNhanSu)
                 JOIN MonThi m USING(maMonThi)
                 LEFT JOIN PhongThi r ON r.maPhongThi=p.maPhongThi AND r.maKyTuyenSinh=p.maKyTuyenSinh
+                LEFT JOIN DiemThi d ON d.maDiemThi=p.maDiemThi AND d.maKyTuyenSinh=p.maKyTuyenSinh
                 WHERE p.maKyTuyenSinh=$k AND h.loaiHoiDong=$loai$mon$trangThai
                 ORDER BY n.hoTen,m.tenMonThi,r.tenPhongThi";
         $re = $con->query($sql);
@@ -198,12 +187,13 @@ class clsMHoiDong
         $con = $p->moketnoi();
         $k = q($con, $maKy);
         $ns = q($con, $maNhanSu);
-        $sql = "SELECT DISTINCT p.maNhanSu,n.hoTen,p.maMonThi,m.tenMonThi,p.maPhongThi,r.tenPhongThi
+        $sql = "SELECT DISTINCT p.maNhanSu,n.hoTen,p.maMonThi,m.tenMonThi,p.maDiemThi,d.tenDiemThi,p.maPhongThi,r.tenPhongThi
                 FROM PhanCong p
                 JOIN HoiDong h USING(maHoiDong)
                 JOIN NhanSu n USING(maNhanSu)
                 JOIN MonThi m USING(maMonThi)
                 LEFT JOIN PhongThi r ON r.maPhongThi=p.maPhongThi AND r.maKyTuyenSinh=p.maKyTuyenSinh
+                LEFT JOIN DiemThi d ON d.maDiemThi=p.maDiemThi AND d.maKyTuyenSinh=p.maKyTuyenSinh
                 WHERE p.maKyTuyenSinh=$k AND p.maNhanSu=$ns
                   AND h.loaiHoiDong='Chấm thi' AND p.trangThai<>'Đã hủy'
                 ORDER BY m.tenMonThi,r.tenPhongThi";
@@ -216,9 +206,10 @@ class clsMHoiDong
     {
         $p = new clsKetNoi();
         $con = $p->moketnoi();
-        $sql = "SELECT *
-                FROM NhanSu
-                WHERE trangThaiHoatDong='Đang hoạt động'";
+        $sql = "SELECT n.*,cm.tenChuyenMon
+                FROM NhanSu n
+                LEFT JOIN ChuyenMon cm USING(maChuyenMon)
+                WHERE n.trangThaiHoatDong='Đang hoạt động'";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

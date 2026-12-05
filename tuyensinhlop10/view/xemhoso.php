@@ -1,25 +1,25 @@
 <?php
 // UC03: tra cứu, nhập danh sách, cập nhật và hủy hồ sơ tuyển sinh.
 if (!defined('APP_ENTRY')) {
+    http_response_code(403);
     exit;
 }
-require_once __DIR__ . '/../controller/cHoSo.php';
-$controllerHoSo = new clsCHS();
+include_once("controller/cHoSo.php");
+$p = new clsCHS();
 $danhSachKy = dsKy();
 $coKyTuyenSinh = $danhSachKy->num_rows > 0;
 $ky = chonKy($danhSachKy, false);
 $tenKy = '';
-$maHoSo = $_GET['id'] ?? '';
+$maHoSo = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
 $cheDo = $_GET['mode'] ?? 'view';
 // Hỗ trợ đường dẫn hủy hồ sơ đã mở trước khi đổi tên chế độ.
 if ($cheDo === 'delete') {
     $cheDo = 'cancel';
 }
-$tuKhoa = $_GET['ten'] ?? '';
-$maTruongLoc = $_GET['truong'] ?? '';
+$tuKhoa = is_string($_GET['ten'] ?? null) ? $_GET['ten'] : '';
+$maTruongLoc = is_string($_GET['truong'] ?? null) ? $_GET['truong'] : '';
 $urlDanhSach = '?page=hoso&ky=' . urlencode($ky);
 $thongBao = '';
-$urlHoSoDaHuy = '';
 $loi = '';
 $lyDoChon = '';
 $lyDoNhap = '';
@@ -33,7 +33,7 @@ try {
                 throw new Exception('Chọn kỳ tuyển sinh trước khi tải file hồ sơ.');
             }
             unset($_SESSION['importHS']);
-            $rows = $controllerHoSo->docTepHoSo($_FILES['excel'] ?? []);
+            $rows = $p->docTepHoSo($_FILES['excel'] ?? []);
             // Giữ dữ liệu theo kỳ để bước xác nhận dùng đúng danh sách đã xem trước.
             $_SESSION['importHS'] = [
                 'ky' => $ky,
@@ -49,7 +49,7 @@ try {
             if (!$dotNhap || $dotNhap['ky'] !== $ky) {
                 throw new Exception('Chưa có danh sách xem trước.');
             }
-            $ketQua = $controllerHoSo->taoHoSoTuDanhSach($ky, $dotNhap['rows'], $dotNhap['file']);
+            $ketQua = $p->taoHoSoTuDanhSach($ky, $dotNhap['rows'], $dotNhap['file']);
             $soHoSoDaTao = $ketQua[0];
             $loiTungDong = $ketQua[1];
             $thongBao = 'Đã tạo ' . $soHoSoDaTao . ' hồ sơ.';
@@ -61,7 +61,7 @@ try {
             if ($ky === '' || $cheDo !== 'edit' || $maHoSo === '') {
                 throw new Exception('Chọn hồ sơ cần sửa trong kỳ tuyển sinh.');
             }
-            $controllerHoSo->capNhatHoSo($ky, $maHoSo, $_POST);
+            $p->capNhatHoSo($ky, $maHoSo, $_POST);
             $thongBao = 'Cập nhật hồ sơ thành công.';
             $maHoSo = '';
         } elseif (isset($_POST['huy'])) {
@@ -81,9 +81,9 @@ try {
                     throw new Exception('Vui lòng nhập lý do hủy hồ sơ.');
                 }
             }
-            $controllerHoSo->huyHoSo($ky, $maHoSo, $lyDo);
+            $p->huyHoSo($ky, $maHoSo, $lyDo);
             $thongBao = 'Hủy hồ sơ thành công.';
-            $urlHoSoDaHuy = $urlDanhSach . '&id=' . urlencode($maHoSo);
+            // Bỏ mã hồ sơ đang chọn để hiển thị lại danh sách của kỳ hiện tại.
             $maHoSo = '';
         }
     }
@@ -92,7 +92,14 @@ try {
     if ($cheDo === 'edit' && isset($_POST['save'])) {
         // Giữ lại các ô đã nhập để người dùng sửa tiếp khi lưu thất bại.
         $cacTruongDuocSua = [
-            'hoTen', 'ngaySinh', 'gioiTinh', 'maTruong', 'soDienThoai', 'email', 'diaChi',
+            'hoTen',
+            'ngaySinh',
+            'gioiTinh',
+            'CCCD',
+            'maTruong',
+            'soDienThoai',
+            'email',
+            'diaChi',
         ];
         foreach ($cacTruongDuocSua as $truong) {
             if (isset($_POST[$truong]) && is_string($_POST[$truong])) {
@@ -117,9 +124,6 @@ try {
     <?php if ($thongBao != '') { ?>
         <div class="alert success">
             <?php echo esc($thongBao); ?>
-            <?php if ($urlHoSoDaHuy !== '') { ?>
-                <a href="<?php echo esc($urlHoSoDaHuy); ?>">Xem thông tin hủy</a>
-            <?php } ?>
         </div>
     <?php } ?>
     <?php if ($loi != '') { ?>
@@ -128,23 +132,23 @@ try {
     <?php
     // Tải hồ sơ một lần rồi chuyển dữ liệu cho màn hình chi tiết hoặc hủy.
     if ($ky !== '' && $maHoSo != '') {
-        $ketQua = $controllerHoSo->layHoSoTheoMa($ky, $maHoSo);
+        $ketQua = $p->layHoSoTheoMa($ky, $maHoSo);
         $hoSo = mysqli_fetch_assoc($ketQua);
         $urlHoSo = $urlDanhSach . '&id=' . urlencode($maHoSo);
         if ($cheDo === 'cancel') {
-            require_once __DIR__ . '/hoso_huy.php';
-            hienThiHuyHoSo($hoSo, $urlHoSo, $loi, $lyDoChon, $lyDoNhap, clsCHS::LY_DO_HUY);
+            include_once("view/hoso_huy.php");
+            hienThiHuyHoSo($hoSo, $urlDanhSach, $loi, $lyDoChon, $lyDoNhap, clsCHS::LY_DO_HUY);
         } else {
-            require_once __DIR__ . '/hoso_chitiet.php';
+            include_once("view/hoso_chitiet.php");
             $choPhepSua = $cheDo === 'edit' && $hoSo && $hoSo['trangThai'] !== 'Đã hủy';
             $danhSachTruong = null;
             if ($choPhepSua) {
-                $danhSachTruong = $controllerHoSo->layDanhMucTHCS();
+                $danhSachTruong = $p->layDanhMucTHCS();
             }
             hienThiChiTietHoSo($hoSo, $urlHoSo, $urlDanhSach, $choPhepSua, $duLieuSua, $danhSachTruong);
         }
     } else {
-        ?>
+    ?>
         <div class="page-title">
             <div>
                 <h1>Quản lý hồ sơ tuyển sinh</h1>
@@ -160,7 +164,7 @@ try {
                         <option value=""><?php echo $coKyTuyenSinh ? 'Chọn kỳ tuyển sinh' : 'Chưa có kỳ tuyển sinh'; ?></option>
                         <?php while ($k = $danhSachKy->fetch_assoc()) {
                             if ($ky === $k['maKyTuyenSinh']) $tenKy = $k['tenKyTuyenSinh'];
-                            ?>
+                        ?>
                             <option value="<?php echo esc($k['maKyTuyenSinh']); ?>" <?php if ($ky == $k['maKyTuyenSinh']) echo 'selected'; ?>><?php echo esc($k['tenKyTuyenSinh']); ?></option>
                         <?php } ?>
                     </select>
@@ -172,9 +176,9 @@ try {
                     <select name="truong">
                         <option value="">Tất cả trường THCS</option>
                         <?php
-                        $danhSachTruong = $controllerHoSo->layDanhMucTHCS();
+                        $danhSachTruong = $p->layDanhMucTHCS();
                         while ($r = $danhSachTruong->fetch_assoc()) {
-                            ?>
+                        ?>
                             <option value="<?php echo esc($r['maTruong']); ?>" <?php if ($maTruongLoc == $r['maTruong']) echo 'selected'; ?>><?php echo esc($r['tenTruong']); ?></option>
                         <?php } ?>
                     </select>
@@ -196,9 +200,9 @@ try {
                     </thead>
                     <tbody>
                         <?php
-                        $danhSachHoSo = $ky === '' ? null : $controllerHoSo->layDanhSachHoSo($ky, $tuKhoa, $maTruongLoc);
+                        $danhSachHoSo = $ky === '' ? null : $p->layDanhSachHoSo($ky, $tuKhoa, $maTruongLoc);
                         while ($danhSachHoSo && ($r = $danhSachHoSo->fetch_assoc())) {
-                            ?>
+                        ?>
                             <tr>
                                 <td><?php echo esc(maHoSoHienThi($r['soHoSo'])); ?></td>
                                 <td><?php echo esc(maThiSinhHienThi($r['soThiSinh'])); ?></td>
@@ -207,25 +211,27 @@ try {
                                 <td><?php echo esc($r['trangThai']); ?></td>
                                 <td>
                                     <div class="record-actions">
-                                        <a class="action-btn" href="<?php echo esc($urlDanhSach . '&id=' . urlencode($r['maHoSo'])); ?>">Xem</a>
                                         <?php if ($r['trangThai'] != 'Đã hủy') { ?>
                                             <a class="action-btn action-edit" href="<?php echo esc($urlDanhSach . '&id=' . urlencode($r['maHoSo']) . '&mode=edit'); ?>">Sửa</a>
-                                            <a class="action-btn action-delete" href="<?php echo esc($urlDanhSach . '&id=' . urlencode($r['maHoSo']) . '&mode=cancel'); ?>">Hủy hồ sơ</a>
+                                            <a class="action-btn action-delete" href="<?php echo esc($urlDanhSach . '&id=' . urlencode($r['maHoSo']) . '&mode=cancel'); ?>">Huỷ</a>
+                                        <?php } else { ?>
+                                            <a class="action-btn" href="<?php echo esc($urlDanhSach . '&id=' . urlencode($r['maHoSo'])); ?>">Xem</a>
                                         <?php } ?>
                                     </div>
                                 </td>
                             </tr>
-                        <?php } if (!$danhSachHoSo || $danhSachHoSo->num_rows === 0) { ?>
+                        <?php }
+                        if (!$danhSachHoSo || $danhSachHoSo->num_rows === 0) { ?>
                             <tr>
                                 <td colspan="6"><?php
-                                    if (!$coKyTuyenSinh) {
-                                        echo 'Chưa có kỳ tuyển sinh.';
-                                    } elseif ($ky === '') {
-                                        echo 'Chọn kỳ tuyển sinh để xem danh sách hồ sơ.';
-                                    } else {
-                                        echo 'Chưa có hồ sơ phù hợp.';
-                                    }
-                                ?></td>
+                                                if (!$coKyTuyenSinh) {
+                                                    echo 'Chưa có kỳ tuyển sinh.';
+                                                } elseif ($ky === '') {
+                                                    echo 'Chọn kỳ tuyển sinh để xem danh sách hồ sơ.';
+                                                } else {
+                                                    echo 'Chưa có hồ sơ phù hợp.';
+                                                }
+                                                ?></td>
                             </tr>
                         <?php } ?>
                     </tbody>
@@ -237,7 +243,7 @@ try {
             <?php if ($ky === '') { ?>
                 <p class="muted"><?php echo $coKyTuyenSinh ? 'Chọn kỳ tuyển sinh trước khi tải file.' : 'Sở cần thiết lập kỳ tuyển sinh để bạn có thể tải file hồ sơ.'; ?></p>
             <?php } ?>
-            <a href="mau/mau_hoso.xlsx" download>Tải file mẫu Excel</a> · <a href="mau/mau_hoso.csv" download>CSV</a>
+            <a href="mau/mau_hoso.xlsx" download>Tải file mẫu Excel</a>
             <form method="post" action="<?php echo esc($urlDanhSach); ?>" enctype="multipart/form-data" class="upload">
                 <?php token(); ?>
                 <input type="file" name="excel" accept=".xlsx,.csv" required <?php if ($ky === '') echo 'disabled'; ?>>
@@ -246,8 +252,8 @@ try {
             <?php
             $dotNhap = $_SESSION['importHS'] ?? null;
             if ($ky !== '' && $dotNhap && $dotNhap['ky'] === $ky) {
-                $ketQuaKiemTra = $controllerHoSo->kiemTraDanhSachNhap($ky, $dotNhap['rows']);
-                ?>
+                $ketQuaKiemTra = $p->kiemTraDanhSachNhap($ky, $dotNhap['rows']);
+            ?>
                 <h3>Bảng xem trước dữ liệu</h3>
                 <p><?php echo esc($dotNhap['file']); ?></p>
                 <p>Kỳ tuyển sinh nhận hồ sơ <strong><?php echo esc($tenKy); ?></strong></p>
@@ -267,9 +273,9 @@ try {
                             </tr>
                         </thead>
                         <tbody>
-                            <?php foreach ($dotNhap['rows'] as $j=>$r) { ?>
+                            <?php foreach ($dotNhap['rows'] as $j => $r) { ?>
                                 <tr>
-                                    <td><?php echo $j+2; ?></td>
+                                    <td><?php echo $j + 2; ?></td>
                                     <td><?php echo esc($r[0] ?? ''); ?></td>
                                     <td style="white-space:nowrap"><?php echo esc($r[1] ?? ''); ?></td>
                                     <td style="white-space:nowrap"><?php echo esc($r[2] ?? ''); ?></td>
