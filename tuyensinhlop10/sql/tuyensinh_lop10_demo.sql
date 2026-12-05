@@ -21,6 +21,9 @@ SET time_zone = "+00:00";
 -- Cơ sở dữ liệu: `tuyensinh_lop10_demo`
 --
 
+CREATE DATABASE IF NOT EXISTS `tuyensinh_lop10_demo` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE `tuyensinh_lop10_demo`;
+
 -- --------------------------------------------------------
 
 --
