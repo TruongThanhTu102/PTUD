@@ -194,7 +194,7 @@ class clsMQLPK
                     throw new Exception('Hai người chấm phải khác nhau, hợp lệ và cùng hội đồng.');
                 }
                 if ($act === 'replace') $this->xoaCapChuaCham($con, $i);
-                // Lưu hai người chấm độc lập cho cùng một yêu cầu.
+                // Lưu cả hai người chấm và chuyển trạng thái trong cùng một giao dịch.
                 $ns1 = q($con, $a['maNhanSu']);
                 $ns2 = q($con, $b['maNhanSu']);
                 $pc1 = q($con, $a['maPhanCong']);

@@ -184,6 +184,7 @@ if ($importEnabled) {
                                 <?php foreach ($teachers as $teacher) { ?>
                                     <option value="<?php echo esc($teacher['maNhanSu']); ?>" data-major="<?php echo esc($teacher['maChuyenMon'] ?? ''); ?>"<?php if ($teacherValue === $teacher['maNhanSu']) echo ' selected'; ?>>
                                         <?php echo esc($teacher['hoTen'] . ' (' . $teacher['maNhanSu'] . ')'); ?>
+                                        <?php if (!$isInvigilation && $teacher['tenChuyenMon']) { ?> · <?php echo esc($teacher['tenChuyenMon']); ?><?php } ?>
                                     </option>
                                 <?php } ?>
                             </select>
@@ -268,6 +269,7 @@ if ($importEnabled) {
                         <li>
                             <span>
                                 <?php echo esc($entry['tenMonThi']); ?>
+                                <?php if ($hasRooms && $entry['tenDiemThi']) { ?> · <?php echo esc($entry['tenDiemThi']); ?><?php } ?>
                                 <?php if ($hasRooms && $entry['tenPhongThi']) { ?> · <?php echo esc($entry['tenPhongThi']); ?><?php } ?>
                                 <?php if ($isAppeal && $entry['soPhachDaPhanCong']) { ?><small>Số phách <?php echo esc($entry['soPhachDaPhanCong']); ?></small><?php } ?>
                                 <small class="muted">Mã phân công <?php echo esc($entry['maPhanCong']); ?> · <?php echo esc($entry['trangThai']); ?></small>

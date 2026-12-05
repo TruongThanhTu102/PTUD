@@ -144,6 +144,11 @@ if (!$ky) {
                 <a class="btn secondary" href="<?php echo esc($ve); ?>">Hủy</a>
             </form>
         </section>
+    <?php } elseif (!$r['chiXem'] && $r['trangThai'] === 'Đã tiếp nhận' && ($_GET['mode'] ?? '') === 'view') { ?>
+        <div class="record-actions">
+            <a class="btn" href="<?php echo esc($ve . '&id=' . urlencode($id)); ?>">Phân công</a>
+            <a class="btn secondary" href="<?php echo esc($ve); ?>">Quay lại danh sách</a>
+        </div>
     <?php } elseif (!$r['chiXem'] && $r['trangThai'] === 'Đã tiếp nhận') { ?>
         <?php
         // Lấy những người đủ điều kiện từ Model, kiểm tra có đủ cặp cùng hội đồng.
@@ -184,7 +189,7 @@ if (!$ky) {
                         <?php } ?>
                     </div>
                     <p><button type="submit" name="assign">Xác nhận phân công</button>
-                        <a class="btn secondary" href="<?php echo esc($ve); ?>">Hủy</a>
+                        <a class="btn secondary" href="<?php echo esc($ve . '&id=' . urlencode($id) . '&mode=view'); ?>">Hủy</a>
                     </p>
                 </form>
             <?php } ?>

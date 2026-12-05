@@ -1,6 +1,7 @@
 <?php
 // UC03: tra cứu, nhập danh sách, cập nhật và hủy hồ sơ tuyển sinh.
 if (!defined('APP_ENTRY')) {
+    http_response_code(403);
     exit;
 }
 require_once __DIR__ . '/../controller/cHoSo.php';
@@ -9,14 +10,14 @@ $danhSachKy = dsKy();
 $coKyTuyenSinh = $danhSachKy->num_rows > 0;
 $ky = chonKy($danhSachKy, false);
 $tenKy = '';
-$maHoSo = $_GET['id'] ?? '';
-$cheDo = $_GET['mode'] ?? 'view';
+$maHoSo = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
+$cheDo = is_string($_GET['mode'] ?? null) ? $_GET['mode'] : 'view';
 // Hỗ trợ đường dẫn hủy hồ sơ đã mở trước khi đổi tên chế độ.
 if ($cheDo === 'delete') {
     $cheDo = 'cancel';
 }
-$tuKhoa = $_GET['ten'] ?? '';
-$maTruongLoc = $_GET['truong'] ?? '';
+$tuKhoa = is_string($_GET['ten'] ?? null) ? $_GET['ten'] : '';
+$maTruongLoc = is_string($_GET['truong'] ?? null) ? $_GET['truong'] : '';
 $urlDanhSach = '?page=hoso&ky=' . urlencode($ky);
 $urlNhapHoSo = $urlDanhSach . ($tuKhoa !== '' ? '&ten=' . urlencode($tuKhoa) : '') .
     ($maTruongLoc !== '' ? '&truong=' . urlencode($maTruongLoc) : '');
@@ -135,7 +136,7 @@ try {
         $urlHoSo = $urlDanhSach . '&id=' . urlencode($maHoSo);
         if ($cheDo === 'cancel') {
             require_once __DIR__ . '/hoso_huy.php';
-            hienThiHuyHoSo($hoSo, $urlHoSo, $loi, $lyDoChon, $lyDoNhap, clsCHS::LY_DO_HUY);
+            hienThiHuyHoSo($hoSo, $urlDanhSach, $loi, $lyDoChon, $lyDoNhap, clsCHS::LY_DO_HUY);
         } else {
             require_once __DIR__ . '/hoso_chitiet.php';
             $choPhepSua = $cheDo === 'edit' && $hoSo && $hoSo['trangThai'] !== 'Đã hủy';

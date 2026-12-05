@@ -251,12 +251,13 @@ class clsMHoiDong
         $con = $p->moketnoi();
         $k = q($con, $maKy);
         $ns = q($con, $maNhanSu);
-        $sql = "SELECT DISTINCT p.maNhanSu,n.hoTen,p.maMonThi,m.tenMonThi,p.maPhongThi,r.tenPhongThi
+        $sql = "SELECT DISTINCT p.maNhanSu,n.hoTen,p.maMonThi,m.tenMonThi,p.maDiemThi,d.tenDiemThi,p.maPhongThi,r.tenPhongThi
                 FROM PhanCong p
                 JOIN HoiDong h USING(maHoiDong)
                 JOIN NhanSu n USING(maNhanSu)
                 JOIN MonThi m USING(maMonThi)
                 LEFT JOIN PhongThi r ON r.maPhongThi=p.maPhongThi AND r.maKyTuyenSinh=p.maKyTuyenSinh
+                LEFT JOIN DiemThi d ON d.maDiemThi=p.maDiemThi AND d.maKyTuyenSinh=p.maKyTuyenSinh
                 WHERE p.maKyTuyenSinh=$k AND p.maNhanSu=$ns
                   AND h.loaiHoiDong='Chấm thi' AND p.trangThai<>'Đã hủy'
                 ORDER BY m.tenMonThi,r.tenPhongThi";
@@ -269,9 +270,10 @@ class clsMHoiDong
     {
         $p = new clsKetNoi();
         $con = $p->moketnoi();
-        $sql = "SELECT *
-                FROM NhanSu
-                WHERE trangThaiHoatDong='Đang hoạt động'";
+        $sql = "SELECT n.*,cm.tenChuyenMon
+                FROM NhanSu n
+                LEFT JOIN ChuyenMon cm USING(maChuyenMon)
+                WHERE n.trangThaiHoatDong='Đang hoạt động'";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;
