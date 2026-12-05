@@ -15,10 +15,22 @@ class clsCHoiDong
         return $p->selectAllHD($maKy, $loaiHoiDong);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getPhanCong($maKy, $loaiHoiDong)
+    public function getPhanCong($maKy, $loaiHoiDong, $maMonThi = '', $chiDangHoatDong = false)
     {
         $p = new clsMHoiDong();
-        return $p->selectPhanCong($maKy, $loaiHoiDong);
+        return $p->selectPhanCong($maKy, $loaiHoiDong, $maMonThi, $chiDangHoatDong);
+    }
+    // Lấy danh sách phân công ra đề của một nhân sự trong kỳ.
+    public function getPhanCongRaDeNhanSu($maKy, $maNhanSu)
+    {
+        $p = new clsMHoiDong();
+        return $p->selectPhanCongRaDeNhanSu($maKy, $maNhanSu);
+    }
+    // Lấy danh sách phân công chấm thi của một nhân sự trong kỳ.
+    public function getPhanCongChamThiNhanSu($maKy, $maNhanSu)
+    {
+        $p = new clsMHoiDong();
+        return $p->selectPhanCongChamThiNhanSu($maKy, $maNhanSu);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
     public function getNhanSu()

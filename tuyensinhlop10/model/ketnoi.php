@@ -6,6 +6,7 @@ class clsKetNoi
     {
         mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
         $cfg = require __DIR__ . '/../config.php';
+        // $con = mysqli_connect($cfg['host'], $cfg['user'], $cfg['password'], $cfg['tuyensinh_lop10_demo']);
         $con = mysqli_connect($cfg['host'], $cfg['user'], $cfg['password'], $cfg['database']);
         mysqli_set_charset($con, 'utf8mb4');
         $con->query("SET time_zone = '+07:00'");
