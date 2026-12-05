@@ -26,10 +26,10 @@ try {
         if (isset($_POST['mon']) && is_array($_POST['mon'])) {
             $selected = $_POST['mon'];
         }
-        if (count($selected) == 0) {
-            throw new Exception('Vui lòng chọn ít nhất một môn.');
-        }
         if (!isset($_POST['chonlai'])) {
+            if (count($selected) == 0) {
+                throw new Exception('Vui lòng chọn ít nhất một môn.');
+            }
             $xemTruoc = true;
         }
         if (isset($_POST['gui'])) {
@@ -95,7 +95,11 @@ if ($xemTruoc) {
         <?php token(); ?>
         <div class="tablewrap">
         <table>
-            <tr><th>Chọn</th><th>Môn thi</th><th>Điểm công bố</th><th>Mã yêu cầu</th><th>Trạng thái</th></tr>
+            <tr>
+                <th>Chọn</th><th>Môn thi</th><th>Điểm công bố</th>
+                <?php if (!$xemTruoc) { ?><th>Điểm lúc đăng ký</th><?php } ?>
+                <th>Mã yêu cầu</th><th>Trạng thái</th>
+            </tr>
             <?php foreach ($rows as $m) {
                 $ma = $m['maBaiThi'];
                 if ($xemTruoc && !in_array($ma, $selected)) {
@@ -108,7 +112,10 @@ if ($xemTruoc) {
                     <?php if (in_array($ma, $selected) && in_array($ma, $monHopLe)) { echo 'checked'; } ?>>
                 </td>
                 <td><?php echo esc($m['tenMonThi']); ?></td>
-                <td><?php echo esc($m['diemLucDangKy'] ?? $m['diemSo']); ?></td>
+                <td><?php echo esc($m['diemSo'] ?? '—'); ?></td>
+                <?php if (!$xemTruoc) { ?>
+                    <td><?php echo esc($m['diemLucDangKy'] ?? '—'); ?></td>
+                <?php } ?>
                 <td><?php echo esc($m['maYeuCau']); ?></td>
                 <td><?php echo esc(trangThaiPK($m['trangThai'] ?? 'Chưa đăng ký')); ?></td>
             </tr>

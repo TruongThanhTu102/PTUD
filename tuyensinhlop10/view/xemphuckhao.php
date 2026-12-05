@@ -75,7 +75,11 @@ if ($ky && (isset($_POST['receive']) || isset($_POST['assign']))) {
             $thongBao = 'Phân công người chấm phúc khảo thành công.';
         }
     } catch (mysqli_sql_exception $e) {
-        $loi = 'Không thể lưu thay đổi. Vui lòng thử lại.';
+        if (isset($_POST['receive'])) {
+            $loi = 'Tiếp nhận yêu cầu không thành công. Vui lòng thử lại.';
+        } else {
+            $loi = 'Phân công người chấm phúc khảo không thành công. Vui lòng thử lại.';
+        }
     } catch (Exception $e) {
         $loi = $e->getMessage();
     }

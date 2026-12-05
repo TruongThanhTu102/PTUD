@@ -1,42 +1,63 @@
 <?php
-include_once("model/mHoSo.php");
+require_once __DIR__ . '/../model/mHoSo.php';
+
 class clsCHS
 {
-    // Đọc file CSV và kiểm tra đúng mẫu trước khi trả mảng dữ liệu.
-    public function docCSV($file)
+    public const LY_DO_HUY = [
+        'Chuyển địa phương',
+        'Không còn nhu cầu dự tuyển',
+        'Không đủ điều kiện dự tuyển',
+        'Lập hồ sơ nhầm',
+        'Khác',
+    ];
+
+    // Đọc Excel hoặc CSV theo mẫu hồ sơ tuyển sinh.
+    public function docTepHoSo($file)
     {
-        $p = new clsMHS();
-        return $p->docCSV($file);
+        $modelHoSo = new clsMHS();
+        return $modelHoSo->docTepHoSo($file);
     }
 
     // Lấy danh sách hồ sơ theo kỳ và điều kiện tìm kiếm.
-    public function getAllHS($ky, $ten = '', $tr = '', $id = '')
+    public function layDanhSachHoSo($ky, $ten = '', $maTruong = '')
     {
-        $p = new clsMHS();
-        return $p->selectAllHS($ky, $ten, $tr, $id);
+        $modelHoSo = new clsMHS();
+        return $modelHoSo->layDanhSachHoSo($ky, $ten, $maTruong);
     }
-    // Gọi Model để sửa hoặc xóa hồ sơ.
-    public function update($ky, $id, $data, $xoa = false)
+
+    // Lấy một hồ sơ theo mã trong kỳ đang chọn.
+    public function layHoSoTheoMa($ky, $maHoSo)
     {
-        $p = new clsMHS();
-        return $p->mupdate($ky, $id, $data, $xoa);
+        $modelHoSo = new clsMHS();
+        return $modelHoSo->layDanhSachHoSo($ky, '', '', $maHoSo);
+    }
+    public function capNhatHoSo($ky, $maHoSo, $duLieu)
+    {
+        $modelHoSo = new clsMHS();
+        return $modelHoSo->luuThayDoiHoSo($ky, $maHoSo, $duLieu);
+    }
+
+    public function huyHoSo($ky, $maHoSo, $lyDo)
+    {
+        $modelHoSo = new clsMHS();
+        return $modelHoSo->luuThayDoiHoSo($ky, $maHoSo, ['lyDoHuy' => $lyDo], true);
     }
     // Duyệt danh sách để xem trước, chưa ghi dữ liệu thật.
-    public function preview($ky, $rows)
+    public function kiemTraDanhSachNhap($ky, $rows)
     {
-        $p = new clsMHS();
-        return $p->preview($ky, $rows);
+        $modelHoSo = new clsMHS();
+        return $modelHoSo->kiemTraDanhSachNhap($ky, $rows);
     }
     // Gọi Model tạo hồ sơ từ danh sách đã kiểm tra.
-    public function insert($ky, $rows, $file)
+    public function taoHoSoTuDanhSach($ky, $rows, $file)
     {
-        $p = new clsMHS();
-        return $p->insertHS($ky, $rows, $file);
+        $modelHoSo = new clsMHS();
+        return $modelHoSo->taoHoSoTuDanhSach($ky, $rows, $file);
     }
     // Lấy danh sách trường THCS.
-    public function getTruongTHCS()
+    public function layDanhMucTHCS()
     {
-        $p = new clsMHS();
-        return $p->selectTruongTHCS();
+        $modelHoSo = new clsMHS();
+        return $modelHoSo->layDanhMucTHCS();
     }
 }

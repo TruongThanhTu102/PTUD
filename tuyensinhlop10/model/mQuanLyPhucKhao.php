@@ -6,7 +6,25 @@ class clsMQLPK
     private function scope($con, $ns)
     {
         $s = q($con, $ns);
-        return "EXISTS (SELECT 1 FROM PhanCong p JOIN HoiDong hd ON hd.maHoiDong=p.maHoiDong JOIN NhanSu nn ON nn.maNhanSu=p.maNhanSu WHERE p.maNhanSu=$s AND p.maKyTuyenSinh=b.maKyTuyenSinh AND p.maMonThi=b.maMonThi AND hd.loaiHoiDong='Phúc khảo' AND hd.trangThai='Đang hoạt động' AND p.trangThai<>'Đã hủy' AND nn.trangThaiHoatDong='Đang hoạt động')";
+        // Khi đơn đã có người chấm, chỉ hội đồng được phân công mới được xem.
+        return "EXISTS (
+                    SELECT 1 FROM PhanCong p
+                    JOIN HoiDong hd ON hd.maHoiDong=p.maHoiDong
+                    JOIN NhanSu nn ON nn.maNhanSu=p.maNhanSu
+                    WHERE p.maNhanSu=$s AND p.maKyTuyenSinh=b.maKyTuyenSinh AND p.maMonThi=b.maMonThi
+                      AND hd.loaiHoiDong='Phúc khảo' AND hd.trangThai='Đang hoạt động'
+                      AND p.trangThai<>'Đã hủy' AND nn.trangThaiHoatDong='Đang hoạt động'
+                      AND (
+                          NOT EXISTS (
+                              SELECT 1 FROM PhanCongPhucKhao x WHERE x.maYeuCau=d.maYeuCau
+                          )
+                          OR EXISTS (
+                              SELECT 1 FROM PhanCongPhucKhao x
+                              JOIN PhanCong pc ON pc.maPhanCong=x.maPhanCong
+                              WHERE x.maYeuCau=d.maYeuCau AND pc.maHoiDong=p.maHoiDong
+                          )
+                      )
+                )";
     }
     // Lấy các kỳ thuộc phạm vi quản lý.
     public function selectKy($ns)

@@ -20,7 +20,7 @@ if ($ds->num_rows > 0) {
     $ds->data_seek(0);
 }
 $truong = '';
-if (isset($_GET['truong'])) {
+if (isset($_GET['truong']) && is_string($_GET['truong'])) {
     $truong = $_GET['truong'];
 }
 ?>
@@ -45,7 +45,11 @@ if (isset($_GET['truong'])) {
     try {
         if (isset($_POST['save'])) {
             kiemTraPost();
-            $thongBao = $p->update($ky, $_POST['truong'], $_POST['sl']);
+            $maTruong = $_POST['truong'] ?? '';
+            if (!is_string($maTruong) || $maTruong === '') {
+                throw new Exception('Vui lòng chọn trường THPT.');
+            }
+            $thongBao = $p->update($ky, $maTruong, $_POST['sl'] ?? '');
             tb($thongBao);
             $truong = '';
         }

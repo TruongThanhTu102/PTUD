@@ -1,31 +1,33 @@
 <?php
-include_once __DIR__ . '/mDocExcel.php';
-include_once("ketnoi.php");
+require_once __DIR__ . '/mDocExcel.php';
+require_once __DIR__ . '/ketnoi.php';
+
 class clsMHS
 {
-    // Đọc file CSV và kiểm tra đúng mẫu trước khi trả mảng dữ liệu.
-    public function docCSV($file)
+    // Excel và CSV dùng cùng thứ tự cột để kiểm tra từng dòng.
+    private const COT_TEP_HO_SO = ['HoTen', 'CCCD', 'NgaySinh', 'GioiTinh', 'MaTruong', 'DuDieuKien'];
+
+    public function docTepHoSo($tep)
     {
-        if (!isset($file['error']) || $file['error'] != 0 || $file['size'] > 3000000) {
+        if (!isset($tep['error']) || $tep['error'] !== UPLOAD_ERR_OK || $tep['size'] > 3000000) {
             throw new Exception('File không hợp lệ. Vui lòng chọn lại.');
         }
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        if ($ext === 'xlsx') {
-            return docXlsxTheoMau($file, array('HoTen', 'CCCD', 'NgaySinh', 'GioiTinh', 'MaTruong', 'DuDieuKien'));
+        $dinhDang = strtolower(pathinfo($tep['name'], PATHINFO_EXTENSION));
+        if ($dinhDang === 'xlsx') {
+            return docXlsxTheoMau($tep, self::COT_TEP_HO_SO);
         }
-        if ($ext != 'csv') {
+        if ($dinhDang !== 'csv') {
             throw new Exception('Chỉ nhận file Excel .xlsx hoặc CSV. Vui lòng chọn lại.');
         }
-        $f = fopen($file['tmp_name'], 'r');
+        $f = fopen($tep['tmp_name'], 'r');
         if (!$f) {
             throw new Exception('Không thể đọc file.');
         }
         $header = fgetcsv($f, 0, ',', '"', '');
-        $mau = array('HoTen', 'CCCD', 'NgaySinh', 'GioiTinh', 'MaTruong', 'DuDieuKien');
         if ($header) {
             $header[0] = str_replace("\xEF\xBB\xBF", '', $header[0]);
         }
-        if ($header != $mau) {
+        if ($header !== self::COT_TEP_HO_SO) {
             fclose($f);
             throw new Exception('File không đúng cấu trúc mẫu.');
         }
@@ -49,19 +51,20 @@ class clsMHS
     }
 
     // Lấy hồ sơ theo kỳ; tìm kiếm theo từ khóa, trường hoặc mã hồ sơ.
-    public function selectAllHS($ky, $ten = '', $truong = '', $id = '')
+    public function layDanhSachHoSo($ky, $ten = '', $truong = '', $id = '')
     {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
-        $k = q($con, $ky);
-        $t = q($con, '%' . $ten . '%');
-        $tr = q($con, $truong);
-        $i = q($con, $id);
+        $ketNoi = new clsKetNoi();
+        $db = $ketNoi->moketnoi();
+        $k = q($db, $ky);
+        $t = q($db, '%' . $ten . '%');
+        $tr = q($db, $truong);
+        $i = q($db, $id);
         // Lấy thông tin hồ sơ và lần hủy gần nhất (nếu có).
         $sql = "SELECT h.*, t.soThiSinh, t.hoTen, t.CCCD, t.ngaySinh, t.gioiTinh,
                        t.soDienThoai, t.email, t.diaChi, s.tenTruong,
                        n.duLieuMoi AS lyDoHuy, n.maTaiKhoan AS nguoiHuy,
-                       n.ngayTao AS ngayHuy
+                       n.ngayTao AS ngayHuy,
+                       EXISTS(SELECT 1 FROM NguyenVong v WHERE v.maHoSo=h.maHoSo) AS daCoNguyenVong
                 FROM HoSoTuyenSinh h
                 JOIN ThiSinh t ON h.maThiSinh = t.maThiSinh
                 JOIN TruongTHCS s ON s.maTruong = h.maTruong
@@ -86,48 +89,39 @@ class clsMHS
             $sql .= " AND h.maHoSo = $i";
         }
         $sql .= " ORDER BY h.ngayLap DESC, h.soHoSo DESC";
-        $re = $con->query($sql);
-        $p->dongketnoi($con);
+        $re = $db->query($sql);
+        $ketNoi->dongketnoi($db);
         return $re;
     }
     // Kiểm tra điều kiện rồi cập nhật dữ liệu; transaction giữ dữ liệu cũ nếu lỗi.
-    public function mupdate($ky, $id, $data, $xoa = false)
+    public function luuThayDoiHoSo($ky, $id, $data, $huy = false)
     {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
-        $i = q($con, $id);
-        $k = q($con, $ky);
+        $ketNoi = new clsKetNoi();
+        $db = $ketNoi->moketnoi();
+        $i = q($db, $id);
+        $k = q($db, $ky);
         // Transaction: nếu một thao tác lỗi thì không lưu thay đổi dở dang.
-        $con->begin_transaction();
+        $db->begin_transaction();
         try {
-            // Khóa hồ sơ trong lúc sửa hoặc xóa để tránh cập nhật đồng thời.
+            // Khóa hồ sơ trong lúc sửa hoặc hủy để tránh cập nhật đồng thời.
             $sql = "SELECT * FROM HoSoTuyenSinh
                     WHERE maHoSo=$i AND maKyTuyenSinh=$k FOR UPDATE";
-            $ketQua = $con->query($sql);
+            $ketQua = $db->query($sql);
             $h = $ketQua->fetch_assoc();
             // Hồ sơ đã hủy chỉ được xem, không được sửa hoặc hủy lại.
             if (!$h || $h['trangThai'] === 'Đã hủy') {
                 throw new Exception('Hồ sơ không tồn tại hoặc đã hủy.');
             }
-            if ($xoa) {
+            if ($huy) {
                 $lyDo = trim($data['lyDoHuy'] ?? '');
                 if ($lyDo == '' || doDai($lyDo) > 255) {
-                    throw new Exception('Vui lòng nhập lý do xóa hợp lệ.');
+                    throw new Exception('Vui lòng nhập lý do hủy hợp lệ.');
                 }
-                if ($con->query("SELECT maNguyenVong FROM NguyenVong WHERE maHoSo=$i LIMIT 1 FOR UPDATE")->num_rows) {
-                    throw new Exception('Không thể xóa hồ sơ đã phát sinh nguyện vọng.');
+                if ($db->query("SELECT maNguyenVong FROM NguyenVong WHERE maHoSo=$i LIMIT 1 FOR UPDATE")->num_rows) {
+                    throw new Exception('Không thể hủy hồ sơ đã phát sinh nguyện vọng.');
                 }
-                if ($h['maPhongThi'] || $h['soBaoDanh'] || $h['daDuThi'] ||
-                    $con->query("SELECT maBaiThi FROM BaiThi WHERE maHoSo=$i LIMIT 1 FOR UPDATE")->num_rows) {
-                    throw new Exception('Không thể xóa hồ sơ đã có thông tin dự thi.');
-                }
-                $ts = q($con, $h['maThiSinh']);
-                $con->query("SELECT maThiSinh FROM ThiSinh WHERE maThiSinh=$ts FOR UPDATE");
-                if ($con->query("SELECT maTaiKhoan FROM TaiKhoan WHERE maThiSinh=$ts LIMIT 1 FOR UPDATE")->num_rows &&
-                    !$con->query("SELECT maHoSo FROM HoSoTuyenSinh WHERE maThiSinh=$ts AND maHoSo<>$i AND trangThai<>'Đã hủy' LIMIT 1 FOR UPDATE")->num_rows) {
-                    throw new Exception('Không thể xóa hồ sơ duy nhất của thí sinh đã có tài khoản.');
-                }
-                $con->query("DELETE FROM HoSoTuyenSinh WHERE maHoSo=$i");
+                // Giữ thông tin dự thi để tra cứu lịch sử của hồ sơ.
+                $db->query("UPDATE HoSoTuyenSinh SET trangThai='Đã hủy' WHERE maHoSo=$i AND maKyTuyenSinh=$k");
             } else {
                 // Chỉ cập nhật các trường có trong giao diện mẫu. CCCD không được sửa.
                 $ten = trim($data['hoTen'] ?? '');
@@ -161,37 +155,37 @@ class clsMHS
                 }
                 $maTruong = trim($maTruong);
                 if ($maTruong !== $h['maTruong']) {
-                    $truong = q($con, $maTruong);
-                    if (!$con->query("SELECT maTruong FROM TruongTHCS WHERE maTruong=$truong AND trangThai='Hoạt động' FOR UPDATE")->num_rows) {
+                    $truong = q($db, $maTruong);
+                    if (!$db->query("SELECT maTruong FROM TruongTHCS WHERE maTruong=$truong AND trangThai='Hoạt động' FOR UPDATE")->num_rows) {
                         throw new Exception('Vui lòng chọn trường THCS đang hoạt động.');
                     }
-                    $con->query("UPDATE HoSoTuyenSinh SET maTruong=$truong WHERE maHoSo=$i");
+                    $db->query("UPDATE HoSoTuyenSinh SET maTruong=$truong WHERE maHoSo=$i");
                 }
-                $ten = q($con, $ten);
-                $ngay = q($con, $ngay);
-                $sdt = q($con, $sdt);
-                $email = q($con, $email);
-                $diaChi = q($con, $diaChi);
-                $ts = q($con, $h['maThiSinh']);
+                $ten = q($db, $ten);
+                $ngay = q($db, $ngay);
+                $sdt = q($db, $sdt);
+                $email = q($db, $email);
+                $diaChi = q($db, $diaChi);
+                $ts = q($db, $h['maThiSinh']);
                 $sql = "UPDATE ThiSinh SET hoTen=$ten, ngaySinh=$ngay, gioiTinh=$gt,
                         soDienThoai=$sdt, email=$email, diaChi=$diaChi WHERE maThiSinh=$ts";
-                $con->query($sql);
+                $db->query($sql);
             }
-            if ($xoa) {
-                nhatKy($con, 'Xóa hồ sơ', 'HoSoTuyenSinh', maHoSoHienThi($h['soHoSo']));
-                $log = $con->insert_id;
-                $lyDo = q($con, $lyDo);
-                $con->query("UPDATE NhatKyHeThong SET duLieuMoi=$lyDo WHERE id=$log");
+            if ($huy) {
+                nhatKy($db, 'Hủy hồ sơ', 'HoSoTuyenSinh', $id);
+                $log = $db->insert_id;
+                $lyDo = q($db, $lyDo);
+                $db->query("UPDATE NhatKyHeThong SET duLieuMoi=$lyDo WHERE id=$log");
             } else {
-                nhatKy($con, 'Cập nhật hồ sơ', 'HoSoTuyenSinh', $id);
+                nhatKy($db, 'Cập nhật hồ sơ', 'HoSoTuyenSinh', $id);
             }
-            $con->commit();
+            $db->commit();
             return true;
         } catch (Throwable $e) {
-            $con->rollback();
+            $db->rollback();
             throw $e;
         } finally {
-            $p->dongketnoi($con);
+            $ketNoi->dongketnoi($db);
         }
     }
     // Kiểm tra ngày sinh, dùng chung khi nhập file và sửa hồ sơ.
@@ -224,7 +218,7 @@ class clsMHS
     }
 
     // Kiểm tra một dòng học sinh, trả nguyên nhân lỗi hoặc Hợp lệ.
-    public function kiemTraDong($con, $ky, $r)
+    public function kiemTraDong($db, $ky, $r)
     {
         if (count($r) !== 6) {
             return 'Thiếu hoặc thừa cột';
@@ -255,27 +249,27 @@ class clsMHS
         if (doDai($ten) > 100) {
             return 'Họ tên quá dài';
         }
-        $t = q($con, $tr);
-        $c = q($con, $cccd);
+        $t = q($db, $tr);
+        $c = q($db, $cccd);
         // Kiểm tra trường có tồn tại và đang hoạt động.
         $sql = "SELECT maTruong FROM TruongTHCS WHERE maTruong=$t AND trangThai='Hoạt động'";
-        $ketQua = $con->query($sql);
+        $ketQua = $db->query($sql);
         if ($ketQua->num_rows == 0) {
             return 'Trường THCS không hợp lệ';
         }
         // Mỗi học sinh chỉ có một hồ sơ trong một kỳ.
         if ($ky !== '') {
-            $k = q($con, $ky);
+            $k = q($db, $ky);
             $sql = "SELECT h.maHoSo FROM HoSoTuyenSinh h
                     JOIN ThiSinh s ON s.maThiSinh=h.maThiSinh
                     WHERE s.CCCD=$c AND h.maKyTuyenSinh=$k";
-            if ($con->query($sql)->num_rows > 0) {
+            if ($db->query($sql)->num_rows > 0) {
                 return 'Đã có hồ sơ';
             }
         }
         // Nếu đã có thí sinh ở kỳ khác, thông tin cá nhân phải khớp.
         $sql = "SELECT hoTen,ngaySinh,gioiTinh FROM ThiSinh WHERE CCCD=$c";
-        $ketQua = $con->query($sql);
+        $ketQua = $db->query($sql);
         $ts = $ketQua->fetch_assoc();
         if ($ts && ($ts['hoTen'] != $ten || $ts['ngaySinh'] != $ngay || $ts['gioiTinh'] != $gt)) {
             return 'Thông tin thí sinh không khớp hồ sơ cũ';
@@ -283,14 +277,14 @@ class clsMHS
         return 'Hợp lệ';
     }
     // Duyệt danh sách để xem trước, chưa ghi dữ liệu thật.
-    public function preview($ky, $rows)
+    public function kiemTraDanhSachNhap($ky, $rows)
     {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
+        $ketNoi = new clsKetNoi();
+        $db = $ketNoi->moketnoi();
         $seen = array();
         $out = array();
         foreach ($rows as $r) {
-            $s = $this->kiemTraDong($con, $ky, $r);
+            $s = $this->kiemTraDong($db, $ky, $r);
             if ($s === 'Hợp lệ' && isset($seen[$r[1]])) {
                 $s = 'Trùng trong file';
             }
@@ -299,26 +293,26 @@ class clsMHS
             }
             $out[] = $s;
         }
-        $p->dongketnoi($con);
+        $ketNoi->dongketnoi($db);
         return $out;
     }
     // Tạo hồ sơ từng học sinh; lỗi một dòng không làm mất các dòng đã lưu.
-    public function insertHS($ky, $rows, $file)
+    public function taoHoSoTuDanhSach($ky, $rows, $file)
     {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
-        $k = q($con, $ky);
-        $f = q($con, $file);
-        $a = q($con, $_SESSION['maTaiKhoan']);
+        $ketNoi = new clsKetNoi();
+        $db = $ketNoi->moketnoi();
+        $k = q($db, $ky);
+        $f = q($db, $file);
+        $a = q($db, $_SESSION['maTaiKhoan']);
         $n = count($rows);
-        $con->query("INSERT INTO DotNhapExcel(maKyTuyenSinh,maTaiKhoan,loaiNhap,tenFile,tongDong) VALUES($k,$a,'Hồ sơ',$f,$n)");
-        $dot = $con->insert_id;
+        $db->query("INSERT INTO DotNhapExcel(maKyTuyenSinh,maTaiKhoan,loaiNhap,tenFile,tongDong) VALUES($k,$a,'Hồ sơ',$f,$n)");
+        $dot = $db->insert_id;
         $ok = 0;
         $errors = array();
         foreach ($rows as $idx => $r) {
-            $con->begin_transaction();
+            $db->begin_transaction();
             try {
-                $s = $this->kiemTraDong($con, $ky, $r);
+                $s = $this->kiemTraDong($db, $ky, $r);
                 if ($s !== 'Hợp lệ') {
                     throw new Exception($s);
                 }
@@ -327,54 +321,54 @@ class clsMHS
                 $ngay = $r[2];
                 $gt = $r[3];
                 $tr = $r[4];
-                $c = q($con, $cccd);
-                $t = q($con, $ten);
-                $d = q($con, $ngay);
-                $tr = q($con, $tr);
+                $c = q($db, $cccd);
+                $t = q($db, $ten);
+                $d = q($db, $ngay);
+                $tr = q($db, $tr);
                 $gt = (int)$gt;
                 $sql = "SELECT maThiSinh, hoTen, ngaySinh, gioiTinh
                         FROM ThiSinh WHERE CCCD=$c FOR UPDATE";
-                $ketQua = $con->query($sql);
+                $ketQua = $db->query($sql);
                 $ts = $ketQua->fetch_assoc();
                 if ($ts) {
                     if ($ts['hoTen'] !== $ten || $ts['ngaySinh'] !== $ngay || (int)$ts['gioiTinh'] !== $gt) {
                         throw new Exception('Thông tin thí sinh không khớp hồ sơ cũ');
                     }
-                    $id = q($con, $ts['maThiSinh']);
+                    $id = q($db, $ts['maThiSinh']);
                 } else {
-                    $id = q($con, maMoi('TS'));
-                    $con->query("INSERT INTO ThiSinh(maThiSinh,hoTen,CCCD,ngaySinh,gioiTinh) VALUES($id,$t,$c,$d,$gt)");
+                    $id = q($db, maMoi('TS'));
+                    $db->query("INSERT INTO ThiSinh(maThiSinh,hoTen,CCCD,ngaySinh,gioiTinh) VALUES($id,$t,$c,$d,$gt)");
                 }
                 $hs = maMoi('HS');
-                $h = q($con, $hs);
-                $con->query("INSERT INTO HoSoTuyenSinh(maHoSo,maThiSinh,maKyTuyenSinh,maTruong,trangThai) VALUES($h,$id,$k,$tr,'Đã lập')");
-                nhatKy($con, 'Tạo hồ sơ', 'HoSoTuyenSinh', $hs);
-                $con->commit();
+                $h = q($db, $hs);
+                $db->query("INSERT INTO HoSoTuyenSinh(maHoSo,maThiSinh,maKyTuyenSinh,maTruong,trangThai) VALUES($h,$id,$k,$tr,'Đã lập')");
+                nhatKy($db, 'Tạo hồ sơ', 'HoSoTuyenSinh', $hs);
+                $db->commit();
                 $ok++;
             } catch (Throwable $e) {
-                $con->rollback();
+                $db->rollback();
                 $line = $idx + 2;
                 $msg = $e->getMessage();
                 if ($e instanceof mysqli_sql_exception) {
                     $msg = 'Không thể lưu dòng dữ liệu';
                 }
                 $errors[] = "Dòng $line: $msg";
-                $m = q($con, $msg);
-                $con->query("INSERT INTO LoiNhapExcel(maDotNhap,soDong,noiDungLoi) VALUES($dot,$line,$m)");
+                $m = q($db, $msg);
+                $db->query("INSERT INTO LoiNhapExcel(maDotNhap,soDong,noiDungLoi) VALUES($dot,$line,$m)");
             }
         }
-        $con->query("UPDATE DotNhapExcel SET soDongThanhCong=$ok WHERE id=$dot");
-        $p->dongketnoi($con);
+        $db->query("UPDATE DotNhapExcel SET soDongThanhCong=$ok WHERE id=$dot");
+        $ketNoi->dongketnoi($db);
         return array($ok, $errors);
     }
     // Lấy danh mục trường THCS cho ô lọc.
-    public function selectTruongTHCS()
+    public function layDanhMucTHCS()
     {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
+        $ketNoi = new clsKetNoi();
+        $db = $ketNoi->moketnoi();
         $sql = "SELECT * FROM TruongTHCS ORDER BY tenTruong";
-        $re = $con->query($sql);
-        $p->dongketnoi($con);
+        $re = $db->query($sql);
+        $ketNoi->dongketnoi($db);
         return $re;
     }
 }
