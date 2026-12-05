@@ -48,7 +48,6 @@ class clsMDiemPhucKhao
                     $bt = q($c, $r['maBaiThi']);
                     $c->query("INSERT INTO KetQuaPhucKhao(maKetQuaPhucKhao,maYeuCauPhucKhao,diemTruocPhucKhao,diemSauPhucKhao,maNhanSu,maHoiDong,trangThai) VALUES($new,$id,$old,{$v['score']},$ns,$hd,'Đã công bố')");
                     $c->query("UPDATE BaiThi SET diemSo={$v['score']} WHERE maBaiThi=$bt");
-                    // Kết quả thống nhất do hội đồng xác nhận sau khi chấm thực tế; không giả lập điểm riêng của hai người.
                     $c->query("UPDATE DonPhucKhao SET trangThai='Đã hoàn thành' WHERE maYeuCau=$id");
                     break;
                 default:
@@ -70,7 +69,8 @@ class clsMDiemPhucKhao
             }
         }
     }
-    // Truy vấn danh sách hoặc thông tin cần hiển thị.
+    
+    // Truy vấn danh sách đơn chờ chấm
     public function selectDonChoCham($maKy, $maNhanSu)
     {
         $p = new clsKetNoi();
@@ -91,19 +91,23 @@ class clsMDiemPhucKhao
         $p->dongketnoi($con);
         return $re;
     }
-    // Truy vấn danh sách hoặc thông tin cần hiển thị.
+    
+    // Truy vấn danh sách tất cả đơn (Đã sửa để lấy thêm điểm sau phúc khảo)
     public function selectAllDon($maKy, $maNhanSu)
     {
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $k = q($con, $maKy);
         $ns = q($con, $maNhanSu);
-        $sql = "SELECT d.maYeuCau,b.maPhach,b.maMonThi,d.diemLucDangKy,d.trangThai,(SELECT GROUP_CONCAT(n.hoTen SEPARATOR ', ')
+        $sql = "SELECT d.maYeuCau,b.maPhach,b.maMonThi,d.diemLucDangKy,
+                kq.diemSauPhucKhao, d.trangThai,
+                (SELECT GROUP_CONCAT(n.hoTen SEPARATOR ', ')
                 FROM PhanCongPhucKhao x
                 JOIN NhanSu n USING(maNhanSu)
                 WHERE x.maYeuCau=d.maYeuCau) nguoiCham
                 FROM DonPhucKhao d
                 JOIN BaiThi b USING(maBaiThi)
+                LEFT JOIN KetQuaPhucKhao kq ON kq.maYeuCauPhucKhao = d.maYeuCau
                 WHERE b.maKyTuyenSinh=$k AND EXISTS(SELECT 1
                 FROM PhanCong p
                 JOIN HoiDong h USING(maHoiDong)
