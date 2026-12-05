@@ -29,7 +29,7 @@ class clsMDiemThi
                     }
                     if ($act === 'paper') {
                         $h = $c->query("SELECT maHoSo FROM HoSoTuyenSinh
-                       WHERE maHoSo=$id AND maKyTuyenSinh=$k AND trangThaiDuThi='Dự thi' AND trangThai<>'Đã hủy' FOR UPDATE")->fetch_assoc();
+                       WHERE maHoSo=$id AND maKyTuyenSinh=$k AND trangThaiDuThi='Dự thi' AND trangThai<>'Đã hủy'")->fetch_assoc();
                         if (!$h) {
                             throw new Exception('Hồ sơ không dự thi.');
                         }

@@ -3,14 +3,14 @@
  if (!defined('APP_ENTRY')) exit;
 $ky = '';
 if (!in_array($page, ['nguoidung', 'nhansu', 'hoso_ts'])) {
-    $ds = dsKy($role === 'TS' ? $_SESSION['maThiSinh'] : null);
+    $ds = dsKy($role === 'TS' ? ($_SESSION['maThiSinh'] ?? '') : null);
     $ky = chonKy($ds);
 }
 function editlink($page, $id, $ky = '')
 {
     return '?page=' . urlencode($page) . '&ky=' . urlencode($ky) . '&edit=' . urlencode($id);
 }
-?><h1><?php echo esc($menu[$page][1]); ?></h1><?php if (isset($ds)) kyChon($page, $ky, $ds);
+?><h1><?php echo esc($menu[$page][1]); ?></h1><?php if (isset($ds) && ($page !== 'tracuu' || $ky !== '')) kyChon($page, $ky, $ds);
 if (isset($_POST['save']) && !in_array($page, ['tracuu', 'thongke'], true)) {
     try {
         kiemTraPost();

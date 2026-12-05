@@ -36,9 +36,7 @@ class clsMNhapDiem
                        JOIN PhamViCham v USING(maBaiThi)
                        JOIN PhanCong p ON p.maPhanCong=v.maPhanCong AND p.maMonThi=b.maMonThi AND p.maKyTuyenSinh=b.maKyTuyenSinh
                        JOIN HoiDong h USING(maHoiDong)
-                       JOIN HoSoTuyenSinh hs ON hs.maHoSo=b.maHoSo
-                       WHERE b.maBaiThi=$id AND b.maKyTuyenSinh=$k AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi' AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy' AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động' AND k.trangThaiCongBoDiem=0
-                         AND hs.trangThai<>'Đã hủy' FOR UPDATE");
+                       WHERE b.maBaiThi=$id AND b.maKyTuyenSinh=$k AND b.maPhach IS NOT NULL AND b.trangThai<>'Vắng thi' AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy' AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động' AND k.trangThaiCongBoDiem=0 FOR UPDATE");
                         if (!$r->num_rows) {
                             throw new Exception('Ngoài phạm vi hoặc điểm đã công bố.');
                         }
@@ -78,9 +76,7 @@ class clsMNhapDiem
                 JOIN PhamViCham v USING(maBaiThi)
                 JOIN PhanCong p ON p.maPhanCong=v.maPhanCong AND p.maMonThi=b.maMonThi AND p.maKyTuyenSinh=b.maKyTuyenSinh
                 JOIN HoiDong h USING(maHoiDong)
-                JOIN HoSoTuyenSinh hs ON hs.maHoSo=b.maHoSo
-                WHERE b.maKyTuyenSinh=$k AND b.maPhach IS NOT NULL AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy' AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'
-                  AND hs.trangThai<>'Đã hủy'";
+                WHERE b.maKyTuyenSinh=$k AND b.maPhach IS NOT NULL AND p.maNhanSu=$ns AND p.trangThai<>'Đã hủy' AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

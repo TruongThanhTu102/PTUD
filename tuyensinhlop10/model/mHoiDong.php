@@ -38,9 +38,9 @@ class clsMHoiDong
                         $c->query("INSERT INTO PhamViCham SELECT p.maPhanCong,b.maBaiThi FROM PhanCong p
                        JOIN HoiDong h USING(maHoiDong)
                        JOIN BaiThi b ON b.maKyTuyenSinh=p.maKyTuyenSinh AND b.maMonThi=p.maMonThi
-                       JOIN HoSoTuyenSinh hs ON hs.maHoSo=b.maHoSo
-                       WHERE p.maPhanCong=$id AND p.maKyTuyenSinh=$k AND h.loaiHoiDong=$type AND b.maBaiThi={$v['paper']} AND (p.maPhongThi IS NULL OR p.maPhongThi=b.maPhongThi)
-                         AND hs.trangThai<>'Đã hủy'");
+                       WHERE p.maPhanCong=$id AND p.maKyTuyenSinh=$k AND h.loaiHoiDong=$type
+                         AND h.trangThai='Đang hoạt động' AND p.trangThai<>'Đã hủy'
+                         AND b.maBaiThi={$v['paper']} AND (p.maPhongThi IS NULL OR p.maPhongThi=b.maPhongThi)");
                         if (!$c->affected_rows) {
                             throw new Exception('Phạm vi không hợp lệ.');
                         }
@@ -114,9 +114,8 @@ class clsMHoiDong
                         $c->query("INSERT INTO PhanCong(maPhanCong,maHoiDong,maKyTuyenSinh,maNhanSu,maMonThi,maPhongThi,maDiemThi,vaiTro) VALUES($id,{$v['council']},$k,{$v['staff']},{$v['subject']},$room,$site,{$v['role']})");
                     }
                     if ($page === 'chamthi') {
-                        $c->query("INSERT INTO PhamViCham SELECT $id,b.maBaiThi FROM BaiThi b
-                       JOIN HoSoTuyenSinh hs ON hs.maHoSo=b.maHoSo
-                       WHERE b.maKyTuyenSinh=$k AND b.maMonThi={$v['subject']} AND b.maPhongThi=$room AND hs.trangThai<>'Đã hủy'");
+                        $c->query("INSERT INTO PhamViCham SELECT $id,maBaiThi FROM BaiThi
+                       WHERE maKyTuyenSinh=$k AND maMonThi={$v['subject']} AND maPhongThi=$room");
                     }
                     break;
                 default:
@@ -153,18 +152,61 @@ class clsMHoiDong
         return $re;
     }
     // Truy vấn danh sách hoặc thông tin cần hiển thị.
-    public function selectPhanCong($maKy, $loaiHoiDong)
+    public function selectPhanCong($maKy, $loaiHoiDong, $maMonThi = '', $chiDangHoatDong = false)
     {
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $k = q($con, $maKy);
         $loai = q($con, $loaiHoiDong);
-        $sql = "SELECT p.*,n.hoTen,m.tenMonThi
+        $mon = $maMonThi !== '' ? ' AND p.maMonThi=' . q($con, $maMonThi) : '';
+        $trangThai = $chiDangHoatDong ? " AND p.trangThai<>'Đã hủy'" : '';
+        $sql = "SELECT p.*,h.tenHoiDong,n.hoTen,n.maChuyenMon,m.tenMonThi,r.tenPhongThi
                 FROM PhanCong p
                 JOIN HoiDong h USING(maHoiDong)
                 JOIN NhanSu n USING(maNhanSu)
                 JOIN MonThi m USING(maMonThi)
-                WHERE p.maKyTuyenSinh=$k AND h.loaiHoiDong=$loai";
+                LEFT JOIN PhongThi r ON r.maPhongThi=p.maPhongThi AND r.maKyTuyenSinh=p.maKyTuyenSinh
+                WHERE p.maKyTuyenSinh=$k AND h.loaiHoiDong=$loai$mon$trangThai
+                ORDER BY n.hoTen,m.tenMonThi,r.tenPhongThi";
+        $re = $con->query($sql);
+        $p->dongketnoi($con);
+        return $re;
+    }
+    // Lấy thông tin thành viên và các môn được phân công ra đề.
+    public function selectPhanCongRaDeNhanSu($maKy, $maNhanSu)
+    {
+        $p = new clsKetNoi();
+        $con = $p->moketnoi();
+        $k = q($con, $maKy);
+        $ns = q($con, $maNhanSu);
+        $sql = "SELECT DISTINCT p.maNhanSu,n.hoTen,p.maMonThi,m.tenMonThi
+                FROM PhanCong p
+                JOIN HoiDong h USING(maHoiDong)
+                JOIN NhanSu n USING(maNhanSu)
+                JOIN MonThi m USING(maMonThi)
+                WHERE p.maKyTuyenSinh=$k AND p.maNhanSu=$ns
+                  AND h.loaiHoiDong='Ra đề' AND p.trangThai<>'Đã hủy'
+                ORDER BY m.tenMonThi";
+        $re = $con->query($sql);
+        $p->dongketnoi($con);
+        return $re;
+    }
+    // Lấy thông tin giáo viên chấm và các môn, phòng được phân công.
+    public function selectPhanCongChamThiNhanSu($maKy, $maNhanSu)
+    {
+        $p = new clsKetNoi();
+        $con = $p->moketnoi();
+        $k = q($con, $maKy);
+        $ns = q($con, $maNhanSu);
+        $sql = "SELECT DISTINCT p.maNhanSu,n.hoTen,p.maMonThi,m.tenMonThi,p.maPhongThi,r.tenPhongThi
+                FROM PhanCong p
+                JOIN HoiDong h USING(maHoiDong)
+                JOIN NhanSu n USING(maNhanSu)
+                JOIN MonThi m USING(maMonThi)
+                LEFT JOIN PhongThi r ON r.maPhongThi=p.maPhongThi AND r.maKyTuyenSinh=p.maKyTuyenSinh
+                WHERE p.maKyTuyenSinh=$k AND p.maNhanSu=$ns
+                  AND h.loaiHoiDong='Chấm thi' AND p.trangThai<>'Đã hủy'
+                ORDER BY m.tenMonThi,r.tenPhongThi";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;
@@ -187,9 +229,10 @@ class clsMHoiDong
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $k = q($con, $maKy);
-        $sql = "SELECT m.*
+        $sql = "SELECT DISTINCT m.*,cm.maChuyenMon
                 FROM MonThi m
                 JOIN LichThi l USING(maMonThi)
+                LEFT JOIN ChuyenMon cm ON cm.tenChuyenMon=m.tenMonThi
                 WHERE l.maKyTuyenSinh=$k
                 ORDER BY m.tenMonThi";
         $re = $con->query($sql);
@@ -215,9 +258,9 @@ class clsMHoiDong
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $k = q($con, $maKy);
-        $sql = "SELECT b.maBaiThi,CONCAT(b.maMonThi,' / ',COALESCE(b.maPhach,'Chưa có phách')) ten
-                FROM BaiThi b JOIN HoSoTuyenSinh hs ON hs.maHoSo=b.maHoSo
-                WHERE b.maKyTuyenSinh=$k AND hs.trangThai<>'Đã hủy'";
+        $sql = "SELECT maBaiThi,CONCAT(maMonThi,' / ',COALESCE(maPhach,'Chưa có phách')) ten
+                FROM BaiThi
+                WHERE maKyTuyenSinh=$k";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

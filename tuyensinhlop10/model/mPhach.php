@@ -21,9 +21,7 @@ class clsMPhach
                 case 'phach':
                     $rows = $c->query("SELECT b.maBaiThi FROM BaiThi b
                        JOIN KyTuyenSinh k USING(maKyTuyenSinh)
-                       JOIN HoSoTuyenSinh hs ON hs.maHoSo=b.maHoSo
-                       WHERE b.maKyTuyenSinh=$k AND b.maMonThi={$v['subject']} AND b.maPhach IS NULL
-                         AND b.trangThai<>'Vắng thi' AND hs.trangThai<>'Đã hủy' AND k.trangThaiCongBoDiem=0 FOR UPDATE");
+                       WHERE b.maKyTuyenSinh=$k AND b.maMonThi={$v['subject']} AND b.maPhach IS NULL AND b.trangThai<>'Vắng thi' AND k.trangThaiCongBoDiem=0 FOR UPDATE");
                     if (!$rows->num_rows) {
                         throw new Exception('Không có bài cần tạo phách.');
                     }
@@ -58,9 +56,9 @@ class clsMPhach
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $k = q($con, $maKy);
-        $sql = "SELECT b.maBaiThi,b.maMonThi,b.maPhach,b.trangThai
-                FROM BaiThi b JOIN HoSoTuyenSinh hs ON hs.maHoSo=b.maHoSo
-                WHERE b.maKyTuyenSinh=$k AND hs.trangThai<>'Đã hủy'";
+        $sql = "SELECT maBaiThi,maMonThi,maPhach,trangThai
+                FROM BaiThi
+                WHERE maKyTuyenSinh=$k";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

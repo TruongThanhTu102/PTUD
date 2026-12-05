@@ -24,12 +24,7 @@ class clsMCongBo
                         throw new Exception('Kỳ không tồn tại.');
                     }
                     if ($act === 'publishscore') {
-                        // Bài thi của hồ sơ đã hủy chỉ còn dùng để tra cứu lịch sử.
-                        $baiThi = "SELECT b.maBaiThi FROM BaiThi b
-                                   JOIN HoSoTuyenSinh hs ON hs.maHoSo=b.maHoSo
-                                   WHERE b.maKyTuyenSinh=$k AND hs.trangThai<>'Đã hủy'";
-                        if ($row['trangThaiCongBoDiem'] || !$c->query($baiThi)->num_rows ||
-                            $c->query($baiThi . " AND b.trangThai<>'Vắng thi' AND b.diemSo IS NULL")->num_rows) {
+                        if ($row['trangThaiCongBoDiem'] || !$c->query("SELECT maBaiThi FROM BaiThi WHERE maKyTuyenSinh=$k")->num_rows || $c->query("SELECT maBaiThi FROM BaiThi WHERE maKyTuyenSinh=$k AND trangThai<>'Vắng thi' AND diemSo IS NULL")->num_rows) {
                             throw new Exception('Điểm chưa đầy đủ hoặc đã công bố.');
                         }
                         $c->query("UPDATE KyTuyenSinh SET trangThaiCongBoDiem=1,ngayCongBoDiem=NOW() WHERE maKyTuyenSinh=$k");
@@ -43,10 +38,7 @@ class clsMCongBo
                         if (!$row['trangThaiCongBoDiem'] || strtotime($row['ngayBatDauXetTuyen']) > time()) {
                             throw new Exception('Chưa đến giai đoạn xét tuyển hoặc điểm chưa công bố.');
                         }
-                        if ($c->query("SELECT d.maYeuCau FROM DonPhucKhao d JOIN BaiThi b USING(maBaiThi)
-                                       JOIN HoSoTuyenSinh hs ON hs.maHoSo=b.maHoSo
-                                       WHERE b.maKyTuyenSinh=$k AND hs.trangThai<>'Đã hủy'
-                                         AND d.trangThai NOT IN ('Đã hoàn thành','Từ chối')")->num_rows) {
+                        if ($c->query("SELECT d.maYeuCau FROM DonPhucKhao d JOIN BaiThi b USING(maBaiThi) WHERE b.maKyTuyenSinh=$k AND d.trangThai NOT IN ('Đã hoàn thành','Từ chối')")->num_rows) {
                             throw new Exception('Còn yêu cầu phúc khảo chưa hoàn thành.');
                         }
                     }
@@ -91,9 +83,7 @@ class clsMCongBo
                        LEFT JOIN DiemChuan d ON d.maKyTuyenSinh=n.maKyTuyenSinh AND d.maTruong=n.maTruong AND d.thuTuNguyenVong=n.thuTuNguyenVong
                        WHERE n.maKyTuyenSinh=$k AND (q.maKetQua IS NULL OR q.daKiemTra=0 OR d.diemChuan IS NULL)")->num_rows || $c->query("SELECT d.maYeuCau FROM DonPhucKhao d
                        JOIN BaiThi b USING(maBaiThi)
-                       JOIN HoSoTuyenSinh hs ON hs.maHoSo=b.maHoSo
-                       WHERE b.maKyTuyenSinh=$k AND hs.trangThai<>'Đã hủy'
-                         AND d.trangThai NOT IN ('Đã hoàn thành','Từ chối')")->num_rows) {
+                       WHERE b.maKyTuyenSinh=$k AND d.trangThai NOT IN ('Đã hoàn thành','Từ chối')")->num_rows) {
                         throw new Exception('Kết quả chưa đầy đủ, chưa kiểm tra hoặc còn phúc khảo.');
                     }
                     if ($c->query("SELECT h.maHoSo FROM HoSoTuyenSinh h WHERE h.maKyTuyenSinh=$k AND h.trangThai<>'Đã hủy' AND h.trangThaiDuThi='Dự thi' AND h.daDuThi=1 AND NOT EXISTS(SELECT 1 FROM NguyenVong n WHERE n.maHoSo=h.maHoSo)")->num_rows) {

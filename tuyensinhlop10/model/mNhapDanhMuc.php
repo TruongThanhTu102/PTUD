@@ -30,7 +30,9 @@ class clsMNDM
             return docXlsxTheoMau($file, $this->cot($page), $page === 'truong');
         }
         if ($ext != 'csv') {
-            throw new Exception('Chỉ nhận file Excel .xlsx hoặc CSV.');
+            throw new Exception(in_array($page, ['rade', 'chamthi'], true)
+                ? 'File không đúng định dạng. Vui lòng chọn file Excel .xlsx hoặc CSV.'
+                : 'Chỉ nhận file Excel .xlsx hoặc CSV.');
         }
         $f = fopen($file['tmp_name'], 'r');
         if (!$f) {

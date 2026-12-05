@@ -9,9 +9,14 @@ include_once("controller/cTraCuuDiem.php");
 $p = new clsCTraCuuDiem();
 include("view/chung.php");
 // UC07
-        $hoSo = $p->getHoSo($_SESSION['maThiSinh'], $ky);
+        $maThiSinh = $_SESSION['maThiSinh'] ?? '';
+        if ($maThiSinh === '' || $ky === '') {
+            tb('Không tìm thấy hồ sơ thí sinh gắn với tài khoản đăng nhập.');
+            return;
+        }
+        $hoSo = $p->getHoSo($maThiSinh, $ky);
         if (mysqli_num_rows($hoSo) == 0) {
-            tb('Không tìm thấy hồ sơ thí sinh trong kỳ tuyển sinh này.');
+            tb('Không tìm thấy hồ sơ thí sinh gắn với tài khoản đăng nhập trong kỳ tuyển sinh này.');
             return;
         }
         $r = ($p->getKy($ky)->fetch_assoc() ? : array());
@@ -21,7 +26,7 @@ include("view/chung.php");
         }
 ?>
 <div class="panel tablewrap">
-    <?php $kqBang = $p->getAllDiem($_SESSION["maThiSinh"], $ky); ?>
+    <?php $kqBang = $p->getAllDiem($maThiSinh, $ky); ?>
     <table>
         <tr>
             <th>Số báo danh</th>
@@ -44,5 +49,5 @@ include("view/chung.php");
     </table>
 </div>
 <?php
-        $r = ($p->getTongDiem($_SESSION["maThiSinh"], $ky)->fetch_assoc() ? : array());
+        $r = ($p->getTongDiem($maThiSinh, $ky)->fetch_assoc() ? : array());
         tb('Tổng điểm các môn: ' . ($r['tong'] ?? 'Chưa có'));

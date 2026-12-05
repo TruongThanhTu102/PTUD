@@ -35,6 +35,10 @@ if (!$r['trangThaiCongBoKetQua']) {
     tb('Kết quả xét tuyển chưa được công bố.');
     return;
 }
+if ($r['trangThaiDuThi'] === 'Không dự thi') {
+    tb('Thí sinh không dự thi trong kỳ tuyển sinh này.');
+    return;
+}
 if (!$r['maNguyenVong']) {
     tb('Không có nguyện vọng để xét tuyển.');
     return;
@@ -53,7 +57,7 @@ while ($m = $kq->fetch_assoc()) {
     }
 }
 if ($missing) {
-    tb('Chưa có dữ liệu kết quả xét tuyển.');
+    tb('Chưa có dữ liệu kết quả xét tuyển đầy đủ.');
     return;
 }
 if (!isset($_GET['detail'])) {
@@ -110,7 +114,6 @@ if (!isset($_GET['detail'])) {
 <?php } ?>
 
 </table>
-<p><a class="btn secondary" href="?page=ketqua&amp;ky=<?php echo urlencode($ky); ?>">Quay lại kết quả tổng quát</a></p>
 </section>
 <?php } ?>
 
