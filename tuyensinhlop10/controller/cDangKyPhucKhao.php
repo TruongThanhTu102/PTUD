@@ -1,5 +1,6 @@
 <?php
 include_once("model/mDangKyPhucKhao.php");
+// UC08: chuyển yêu cầu xem môn thi và gửi đơn từ View sang mDangKyPhucKhao.php.
 class clsCDKPK
 {
     // Gọi phương thức Model tương ứng và trả kết quả về View.

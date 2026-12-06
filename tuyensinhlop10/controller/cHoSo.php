@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../model/mHoSo.php';
 
+// UC03: nhận thao tác tra cứu, nhập, sửa và hủy từ View rồi gọi mHoSo.php.
 class clsCHS
 {
     public const LY_DO_HUY = [

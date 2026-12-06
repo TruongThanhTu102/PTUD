@@ -1,5 +1,5 @@
 <?php
-// Màn hình nhận dữ liệu từ xemhoso.php và chỉ hiển thị biểu mẫu.
+// UC03: hiển thị chi tiết hoặc biểu mẫu sửa theo chế độ do xemhoso.php truyền vào.
 function hienThiChiTietHoSo($hoSo, $urlHoSo, $urlDanhSach, $choPhepSua, $duLieuSua, $danhSachTruong)
 {
     if (!$hoSo) {

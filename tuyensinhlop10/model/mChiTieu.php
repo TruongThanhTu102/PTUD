@@ -1,5 +1,6 @@
 <?php
 include_once("ketnoi.php");
+// UC12: số chỉ tiêu là số nguyên dương và tối đa bằng sức chứa của trường.
 class clsMCT
 {
     // Lấy sức chứa và chỉ tiêu hiện có theo từng trường.
@@ -38,6 +39,7 @@ class clsMCT
             if (!$r) {
                 throw new Exception('Không có khả năng tiếp nhận của trường.');
             }
+            // Chỉ cho sửa trước khi bắt đầu xét tuyển và khi kỳ chưa công bố kết quả.
             if (!$r['duocSua']) {
                 throw new Exception('Đã khóa thay đổi chỉ tiêu.');
             }

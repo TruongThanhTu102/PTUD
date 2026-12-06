@@ -1,4 +1,5 @@
 <?php
+// UC12: Sở GD&ĐT xem sức chứa và giao hoặc cập nhật chỉ tiêu cho từng trường trong kỳ.
 if (!defined('APP_ENTRY')) {
     http_response_code(403);
     exit;
@@ -58,6 +59,8 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
         echo '</div>';
         return;
     }
+    $thongBao = '';
+    $loiLuu = '';
     try {
         if (isset($_POST['save'])) {
             kiemTraPost();
@@ -66,13 +69,11 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
                 throw new Exception('Vui lòng chọn trường THPT.');
             }
             $thongBao = $p->update($ky, $maTruong, $_POST['sl'] ?? '');
-            tb($thongBao);
-            $truong = '';
         }
     } catch (mysqli_sql_exception $e) {
-        tb('Lưu chỉ tiêu không thành công. Vui lòng thử lại.');
+        $loiLuu = 'Đã xảy ra lỗi khi lưu dữ liệu. Vui lòng thử lại.';
     } catch (Exception $e) {
-        tb($e->getMessage());
+        $loiLuu = $e->getMessage();
     }
     $kq = $p->getAllCT($ky);
     $danhSachTruong = array();
@@ -101,7 +102,7 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
 
     if ($chon && $chon['duocSua']) {
         $sl = $chon['soLuongChiTieu'];
-        if (isset($_POST['sl']) && is_scalar($_POST['sl'])) {
+        if ($loiLuu !== '' && isset($_POST['sl']) && is_scalar($_POST['sl'])) {
             $sl = $_POST['sl'];
         }
     ?>
@@ -210,6 +211,23 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
             </div>
         </section>
 
+    <?php } ?>
+    <?php if ($thongBao !== '' || $loiLuu !== '') { ?>
+        <dialog class="portal-dialog" aria-labelledby="ct-ketqua-title" data-open-on-load>
+            <header class="portal-dialog-header">
+                <h2 id="ct-ketqua-title"><?php echo $loiLuu === '' ? esc($thongBao) : 'Không thể lưu chỉ tiêu'; ?></h2>
+                <form method="dialog">
+                    <button type="submit" class="secondary" data-close-dialog autofocus>Đóng</button>
+                </form>
+            </header>
+            <?php if ($loiLuu !== '') { ?>
+                <p class="alert error"><?php echo esc($loiLuu); ?></p>
+            <?php } else { ?>
+                <?php if ($chon && $chon['soLuongChiTieu'] !== null) { ?>
+                    <p>Đã lưu <strong><?php echo number_format((int)$chon['soLuongChiTieu'], 0, ',', '.'); ?> chỉ tiêu</strong> cho <strong><?php echo esc($chon['tenTruong']); ?></strong>.</p>
+                <?php } ?>
+            <?php } ?>
+        </dialog>
     <?php } ?>
     <?php if (isset($soImportHtml)) echo $soImportHtml; ?>
 </div>

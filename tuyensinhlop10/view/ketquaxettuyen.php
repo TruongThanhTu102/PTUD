@@ -1,5 +1,5 @@
 <?php
-// View: nhận yêu cầu, gọi Controller và hiển thị dữ liệu.
+// UC09: xem kết quả đã công bố của hồ sơ gắn với tài khoản đăng nhập.
 
 if (!defined('APP_ENTRY')) {
     http_response_code(403);
@@ -61,6 +61,7 @@ while ($m = $kq->fetch_assoc()) {
         $missing = true;
     }
 }
+// Thiếu kết quả nguyện vọng thì báo thiếu dữ liệu trước khi hiển thị đậu hoặc rớt.
 if ($missing) {
     tb('Chưa có dữ liệu kết quả xét tuyển.');
     return;

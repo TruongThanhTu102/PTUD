@@ -2,6 +2,11 @@
 require_once __DIR__ . '/mDocExcel.php';
 require_once __DIR__ . '/ketnoi.php';
 
+class CCCDTrungException extends Exception
+{
+}
+
+// UC03: kiểm tra dữ liệu và lưu hồ sơ theo kỳ tuyển sinh.
 class clsMHS
 {
     // Excel và CSV dùng cùng thứ tự cột để kiểm tra từng dòng.
@@ -56,7 +61,7 @@ class clsMHS
         $ketNoi = new clsKetNoi();
         $db = $ketNoi->moketnoi();
         $k = q($db, $ky);
-        $t = q($db, '%' . $ten . '%');
+        $ten = trim($ten);
         $tr = q($db, $truong);
         $i = q($db, $id);
         // Lấy thông tin hồ sơ và lần hủy gần nhất (nếu có).
@@ -75,8 +80,18 @@ class clsMHS
                 )
                 WHERE h.maKyTuyenSinh = $k";
 
-        // Chỉ thêm điều kiện tìm kiếm nếu người dùng có nhập.
-        if ($ten != '') {
+        // Tra mã hiển thị trong đúng cột để tránh trùng với mã nội bộ của hồ sơ khác.
+        if (preg_match('/^(HS|TS)([0-9]+)$/i', $ten, $maTimKiem)) {
+            $so = ltrim($maTimKiem[2], '0');
+            if (strtoupper($maTimKiem[1]) === 'HS') {
+                $maHienThi = q($db, maHoSoHienThi($so));
+                $sql .= " AND CONCAT('HS', LPAD(h.soHoSo, GREATEST(3, CHAR_LENGTH(h.soHoSo)), '0')) = $maHienThi";
+            } else {
+                $maHienThi = q($db, maThiSinhHienThi($so));
+                $sql .= " AND CONCAT('TS', LPAD(t.soThiSinh, GREATEST(3, CHAR_LENGTH(t.soThiSinh)), '0')) = $maHienThi";
+            }
+        } elseif ($ten !== '') {
+            $t = q($db, '%' . $ten . '%');
             $sql .= " AND (t.hoTen LIKE $t OR t.CCCD LIKE $t
                          OR t.maThiSinh LIKE $t OR h.maHoSo LIKE $t
                          OR CONCAT('TS', LPAD(t.soThiSinh, GREATEST(3, CHAR_LENGTH(t.soThiSinh)), '0')) LIKE $t
@@ -180,7 +195,7 @@ class clsMHS
                     $db->query($sql);
                 } catch (mysqli_sql_exception $e) {
                     if ($capNhatCCCD !== '' && $e->getCode() === 1062) {
-                        throw new Exception('CCCD đã được sử dụng cho thí sinh khác.', 0, $e);
+                        throw new CCCDTrungException('CCCD đã được sử dụng cho thí sinh khác.', 0, $e);
                     }
                     throw $e;
                 }
@@ -232,6 +247,7 @@ class clsMHS
     }
 
     // Kiểm tra một dòng học sinh, trả nguyên nhân lỗi hoặc Hợp lệ.
+    // Kiểm tra một dòng nhập: thông tin cá nhân, điều kiện dự thi, trường THCS và hồ sơ trùng kỳ.
     public function kiemTraDong($db, $ky, $r)
     {
         if (count($r) !== 6) {

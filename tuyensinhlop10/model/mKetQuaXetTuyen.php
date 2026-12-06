@@ -1,5 +1,6 @@
 <?php
 include_once("ketnoi.php");
+// UC09: lấy kết quả theo từng nguyện vọng, kèm tổng điểm và điểm chuẩn.
 class clsMKQXT
 {
     // Đọc kết quả đã được công bố của chính thí sinh, không tính lại điểm.

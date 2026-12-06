@@ -1,5 +1,6 @@
 <?php
 include_once("ketnoi.php");
+// UC23: xử lý đơn do UC08 tạo. Việc cập nhật điểm thuộc UC19.
 class clsMQLPK
 {
     // Giới hạn yêu cầu theo kỳ, môn và hội đồng của tài khoản.
@@ -137,8 +138,12 @@ class clsMQLPK
     public function mupdate($ns, $ky, $id, $pc1 = null, $pc2 = null, $conn = null, $act = 'assign')
     {
         $nhapTheoPhach = $ns === null && $conn !== null && ($_SESSION['maVaiTro'] ?? '') === 'SO';
-        if (!$nhapTheoPhach && (!$ns || $act !== 'assign')) {
+        if (!$nhapTheoPhach && (!$ns || !in_array($act, ['receive', 'assign'], true))) {
             throw new Exception('Thao tác phúc khảo không hợp lệ.');
+        }
+        if (in_array($act, ['assign', 'replace'], true)
+            && (!is_string($pc1) || trim($pc1) === '' || !is_string($pc2) || trim($pc2) === '')) {
+            throw new Exception('Vui lòng chọn đủ 02 người chấm phúc khảo.');
         }
         $p = new clsKetNoi();
         $con = $conn ?? $p->moketnoi();
@@ -162,7 +167,8 @@ class clsMQLPK
                 $this->xoaCapChuaCham($con, $i);
                 $con->query("UPDATE DonPhucKhao SET trangThai='Đã tiếp nhận' WHERE maYeuCau=$i");
                 nhatKy($con, 'Xóa phân công phúc khảo', 'DonPhucKhao', $id);
-            } elseif ($pc1 === null && $pc2 === null) {
+            } elseif ($act === 'receive') {
+                // Tiếp nhận: chuyển đơn từ Đã gửi sang Đã tiếp nhận.
                 if ($r['trangThai'] !== 'Đã gửi') {
                     throw new Exception('Yêu cầu không còn chờ xử lý.');
                 }
@@ -171,9 +177,6 @@ class clsMQLPK
             } else {
                 if ($r['trangThai'] !== ($act === 'replace' ? 'Đang chấm' : 'Đã tiếp nhận')) {
                     throw new Exception($act === 'replace' ? 'Chỉ sửa phân công của đơn đang chấm.' : 'Chỉ phân công đơn đã tiếp nhận.');
-                }
-                if (!$pc1 || !$pc2) {
-                    throw new Exception('Vui lòng chọn đủ 02 người chấm phúc khảo.');
                 }
                 if ($pc1 == $pc2) {
                     throw new Exception('Phải chọn 02 người chấm khác nhau.');
@@ -190,11 +193,14 @@ class clsMQLPK
                         $b = $n;
                     }
                 }
-                if (!$a || !$b || $a['maNhanSu'] === $b['maNhanSu'] || $a['maHoiDong'] !== $b['maHoiDong']) {
+                if ($a && $b && $a['maNhanSu'] === $b['maNhanSu']) {
+                    throw new Exception('Phải chọn 02 người chấm khác nhau.');
+                }
+                if (!$a || !$b || $a['maHoiDong'] !== $b['maHoiDong']) {
                     throw new Exception('Hai người chấm phải khác nhau, hợp lệ và cùng hội đồng.');
                 }
                 if ($act === 'replace') $this->xoaCapChuaCham($con, $i);
-                // Lưu cả hai người chấm và chuyển trạng thái trong cùng một giao dịch.
+                // Lưu hai người chấm và chuyển đơn sang Đang chấm trong cùng một giao dịch.
                 $ns1 = q($con, $a['maNhanSu']);
                 $ns2 = q($con, $b['maNhanSu']);
                 $pc1 = q($con, $a['maPhanCong']);

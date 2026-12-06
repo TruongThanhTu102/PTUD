@@ -569,6 +569,9 @@ button.secondary:hover:not(:disabled), .btn.secondary:hover { background: var(--
 .portal-dialog-close:hover { background: var(--soft); text-decoration: none; }
 body:has(.portal-dialog:modal) { overflow: hidden; }
 .portal-dialog .tools:last-child { margin-bottom: 0; }
+#nhap-hoc-sinh { scroll-margin-top: 88px; }
+#nhap-hoc-sinh .upload + h3 { margin-top: 16px; }
+.content .hoso-import-errors { padding-inline-start: 32px; }
 .grading-filters input[type=search] { min-width: 0; }
 .grading-panel table th[scope=row] { background: transparent; font-size: .9rem; }
 .grading-panel td small, .grading-panel th small {

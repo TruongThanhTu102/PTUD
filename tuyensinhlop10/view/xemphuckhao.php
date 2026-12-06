@@ -41,6 +41,7 @@ if (isset($_GET['ky'])) {
 }
 $id = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
 $moPhanCong = ($_GET['mode'] ?? '') === 'assign';
+$coBieuMauPhanCong = false;
 $mon = is_string($_GET['mon'] ?? null) ? $_GET['mon'] : '';
 $tt = is_string($_GET['tt'] ?? null) ? $_GET['tt'] : '';
 // Giá trị gốc dùng để truy vấn; trangThaiPK() chỉ đổi tên khi hiển thị.
@@ -54,6 +55,7 @@ $thongBao = '';
 $loi = '';
 
 // Tiếp nhận hoặc phân công; Model kiểm tra quyền, trạng thái và người chấm.
+// UC23: tiếp nhận đơn trước, sau đó chọn hai người chấm cho đơn đã tiếp nhận.
 if ($ky && (isset($_POST['receive']) || isset($_POST['assign']))) {
     try {
         kiemTraPost();
@@ -61,7 +63,7 @@ if ($ky && (isset($_POST['receive']) || isset($_POST['assign']))) {
             throw new Exception('Chưa chọn yêu cầu phúc khảo.');
         }
         if (isset($_POST['receive'])) {
-            $p->update($ns, $ky, $id);
+            $p->tiepNhan($ns, $ky, $id);
             $thongBao = 'Tiếp nhận yêu cầu thành công.';
         } else {
             // Kiểm tra dữ liệu đầu vào; Model kiểm tra lại chuyên môn và hội đồng.
@@ -100,12 +102,42 @@ if ($ky && $id !== '') {
     <h1><?php echo $r ? 'Chi tiết yêu cầu phúc khảo' : 'Quản lý danh sách phúc khảo'; ?></h1>
 </div>
 <?php
-if ($thongBao !== '') {
+$phanCongThanhCong = $thongBao !== '' && isset($_POST['assign']);
+$daHuyThaoTacPhanCong = ($_GET['huyPhanCong'] ?? '') === '1'
+    && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
+    && !$moPhanCong && $r && !$r['chiXem'] && $r['trangThai'] === 'Đã tiếp nhận';
+if ($thongBao !== '' && !$phanCongThanhCong) {
     tb($thongBao);
 }
-if ($loi !== '') {
+$loiPhanCong = $loi !== '' && isset($_POST['assign']);
+if ($loi !== '' && !$loiPhanCong) {
     tb($loi);
 }
+?>
+<?php if ($loiPhanCong || $phanCongThanhCong || $daHuyThaoTacPhanCong) { ?>
+    <dialog class="portal-dialog" aria-labelledby="phuckhao-phancong-ketqua" data-open-on-load>
+        <header class="portal-dialog-header">
+            <h2 id="phuckhao-phancong-ketqua"><?php
+                if ($loiPhanCong) {
+                    echo 'Không thể phân công';
+                } elseif ($daHuyThaoTacPhanCong) {
+                    echo 'Đã hủy thao tác phân công';
+                } else {
+                    echo esc($thongBao);
+                }
+            ?></h2>
+            <form method="dialog">
+                <button type="submit" class="secondary" data-close-dialog autofocus>Đóng</button>
+            </form>
+        </header>
+        <?php if ($loiPhanCong) { ?>
+            <p class="alert error"><?php echo esc($loi); ?></p>
+        <?php } elseif ($daHuyThaoTacPhanCong) { ?>
+            <p>Lựa chọn người chấm chưa được lưu.</p>
+        <?php } ?>
+    </dialog>
+<?php } ?>
+<?php
 if (!$ky) {
     tb('Không có kỳ tuyển sinh hợp lệ thuộc phạm vi quản lý.');
     return;
@@ -143,7 +175,6 @@ if (!$ky) {
             <form method="post" action="<?php echo esc($urlChiTiet); ?>" onsubmit="return confirm('Xác nhận tiếp nhận yêu cầu này?')">
                 <?php token(); ?>
                 <button type="submit" name="receive">Tiếp nhận yêu cầu</button>
-                <a class="btn secondary" href="<?php echo esc($ve); ?>">Hủy</a>
             </form>
         </section>
     <?php } elseif (!$r['chiXem'] && $r['trangThai'] === 'Đã tiếp nhận' && !$moPhanCong) { ?>
@@ -164,6 +195,7 @@ if (!$ky) {
                 $enough = true;
             }
         }
+        $coBieuMauPhanCong = $enough;
         ?>
         <section class="panel">
             <h2>Phân công người chấm phúc khảo</h2>
@@ -171,7 +203,7 @@ if (!$ky) {
                 <p>Không đủ người chấm phù hợp để phân công.</p>
             <?php } else { ?>
                 <p>Chọn hai người chấm khác nhau, đúng môn thi và cùng hội đồng.</p>
-                <form method="post" action="<?php echo esc($urlChiTiet . '&mode=assign'); ?>" onsubmit="return confirm('Xác nhận phân công hai người chấm?')">
+                <form method="post" action="<?php echo esc($urlChiTiet . '&mode=assign'); ?>" data-phuckhao-phancong onsubmit="return confirm('Xác nhận phân công hai người chấm?')">
                     <?php token(); ?>
                     <div class="fields">
                         <?php foreach (array(1, 2) as $j) { ?>
@@ -179,7 +211,7 @@ if (!$ky) {
                                 <select name="pc<?php echo $j; ?>" required>
                                     <option value="">-- Chọn người chấm --</option>
                                     <?php foreach ($arr as $n) { ?>
-                                        <option value="<?php echo esc($n['maPhanCong']); ?>" <?php if ($loi !== '' && ($_POST['pc' . $j] ?? '') === $n['maPhanCong']) echo 'selected'; ?>>
+                                        <option value="<?php echo esc($n['maPhanCong']); ?>" data-nhan-su="<?php echo esc($n['maNhanSu']); ?>" <?php if ($loi !== '' && ($_POST['pc' . $j] ?? '') === $n['maPhanCong']) echo 'selected'; ?>>
                                             <?php echo esc($n['hoTen'] . ' · ' . $n['maHoiDong']); ?>
                                         </option>
                                     <?php } ?>
@@ -187,9 +219,10 @@ if (!$ky) {
                             </label>
                         <?php } ?>
                     </div>
-                    <p><button type="submit" name="assign">Xác nhận phân công</button>
-                        <a class="btn secondary" href="<?php echo esc($urlChiTiet); ?>">Hủy</a>
-                    </p>
+                    <div class="workflow-actions">
+                        <button type="submit" name="assign">Xác nhận phân công</button>
+                        <a class="btn secondary" href="<?php echo esc($urlChiTiet . '&huyPhanCong=1'); ?>">Hủy phân công</a>
+                    </div>
                 </form>
             <?php } ?>
         </section>
@@ -211,7 +244,9 @@ if (!$ky) {
             <?php } ?>
         </section>
     <?php } ?>
-    <a class="btn secondary" href="<?php echo esc($ve); ?>">Quay lại danh sách</a>
+    <?php if (!$coBieuMauPhanCong) { ?>
+        <a class="btn secondary" href="<?php echo esc($ve); ?>">Quay lại danh sách</a>
+    <?php } ?>
 <?php } else { ?>
     <!-- Danh sách và bộ lọc dùng CSS chung; không hiển thị khi đang xem chi tiết. -->
     <section class="panel">

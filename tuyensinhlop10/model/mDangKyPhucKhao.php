@@ -1,5 +1,6 @@
 <?php
 include_once("ketnoi.php");
+// UC08: tạo một đơn cho mỗi bài thi được chọn và lưu lại điểm lúc đăng ký.
 class clsMDKPK
 {
     // Lấy thông tin môn thi từ database.
@@ -79,6 +80,7 @@ class clsMDKPK
                 $id = maMoi('PK');
                 $i = q($con, $id);
                 $d = q($con, $r['diemSo']);
+                // Trạng thái ban đầu lấy mặc định từ cơ sở dữ liệu: Đã gửi.
                 $con->query("INSERT INTO DonPhucKhao(maYeuCau,maBaiThi,lyDo,diemLucDangKy) VALUES($i,$b,$l,$d)");
                 nhatKy($con, 'Đăng ký phúc khảo', 'DonPhucKhao', $id);
                 $maYeuCauDaTao[] = $id;

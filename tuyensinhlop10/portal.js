@@ -89,3 +89,20 @@ for (const dialog of document.querySelectorAll('.portal-dialog')) {
 for (const select of document.querySelectorAll('[data-nhapdiem-filter]')) {
     select.addEventListener('change', () => select.form.requestSubmit());
 }
+
+for (const form of document.querySelectorAll('[data-phuckhao-phancong]')) {
+    const first = form.elements.pc1;
+    const second = form.elements.pc2;
+    const confirmAssignment = form.elements.assign;
+    const validateGraders = () => {
+        confirmAssignment.disabled = !first.value || !second.value;
+        const firstGrader = first.selectedOptions[0]?.dataset.nhanSu;
+        const secondGrader = second.selectedOptions[0]?.dataset.nhanSu;
+        second.setCustomValidity(firstGrader && firstGrader === secondGrader
+            ? 'Phải chọn 02 người chấm khác nhau.'
+            : '');
+    };
+    first.addEventListener('change', validateGraders);
+    second.addEventListener('change', validateGraders);
+    validateGraders();
+}

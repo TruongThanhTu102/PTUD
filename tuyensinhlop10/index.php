@@ -133,8 +133,8 @@ if ($role && $page == 'login') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo esc($role ? ($menu[$page][1] ?? 'Tuyển sinh lớp 10') : 'Đăng nhập · Tuyển sinh lớp 10'); ?></title>
     <link rel="stylesheet" href="style.css?v=20261205-uc05-sua-theo-dong">
-    <link rel="stylesheet" href="portal.css?v=12">
-    <script src="portal.js?v=7" defer></script>
+    <link rel="stylesheet" href="portal.css?v=14">
+    <script src="portal.js?v=9" defer></script>
 </head>
 
 <body>

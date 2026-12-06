@@ -1,5 +1,5 @@
 <?php
-// View: nhận yêu cầu, gọi Controller và hiển thị dữ liệu.
+// UC08: hiển thị môn đủ điều kiện và cho thí sinh kiểm tra lại lựa chọn trước khi gửi.
 
 if (!defined('APP_ENTRY')) {
     http_response_code(403);
@@ -13,6 +13,7 @@ $ky = chonKy($ds, !isset($_GET['ky']));
 $selected = array();
 $xemTruoc = false;
 $maYeuCauDaTao = [];
+$loiDangKy = '';
 ?>
 <h1>Đăng ký phúc khảo</h1>
 <?php
@@ -22,7 +23,7 @@ if (!$ky) {
     return;
 }
 try {
-    if (isset($_POST['preview']) || isset($_POST['gui']) || isset($_POST['chonlai']) || isset($_POST['huyDangKy'])) {
+    if (isset($_POST['preview']) || isset($_POST['gui']) || isset($_POST['chonlai'])) {
         kiemTraPost();
         $selected = $_POST['mon'] ?? [];
         if (!is_array($selected) || count(array_filter($selected, 'is_string')) !== count($selected)) {
@@ -30,11 +31,9 @@ try {
             throw new Exception('Danh sách môn thi không hợp lệ.');
         }
         sort($selected, SORT_STRING);
-        if (isset($_POST['huyDangKy']) || isset($_POST['chonlai'])) {
+        if (isset($_POST['chonlai'])) {
             unset($_SESSION['xemTruocPhucKhao']);
-            if (isset($_POST['huyDangKy'])) {
-                $selected = [];
-            }
+        // Chỉ tạo đơn khi thí sinh bấm xác nhận gửi.
         } elseif (isset($_POST['gui'])) {
             $banXemTruoc = ['thiSinh' => $ts, 'ky' => $ky, 'mon' => $selected];
             if (!$selected || ($_SESSION['xemTruocPhucKhao'] ?? null) !== $banXemTruoc) {
@@ -43,7 +42,6 @@ try {
             $xemTruoc = true;
             $maYeuCauDaTao = $p->insert($ts, $ky, $selected, '');
             unset($_SESSION['xemTruocPhucKhao']);
-            tb('Đăng ký phúc khảo thành công.');
             $selected = [];
             $xemTruoc = false;
         } else {
@@ -55,9 +53,9 @@ try {
         }
     }
 } catch (mysqli_sql_exception $e) {
-    tb('Đăng ký phúc khảo không thành công. Vui lòng thử lại.');
+    $loiDangKy = 'Không thể lưu yêu cầu. Vui lòng thử lại.';
 } catch (Exception $e) {
-    tb($e->getMessage());
+    $loiDangKy = $e->getMessage();
 }
 $kq = $p->getMonThi($ts, $ky);
 $r = mysqli_fetch_assoc($kq);
@@ -95,25 +93,12 @@ if ($xemTruoc) {
     if (count($monDaXem) !== count($selected)) {
         $xemTruoc = false;
         unset($_SESSION['xemTruocPhucKhao']);
-        tb('Danh sách có môn không còn đủ điều kiện. Vui lòng chọn lại.');
+        $loiDangKy = 'Danh sách có môn không còn đủ điều kiện. Vui lòng chọn lại.';
     } else {
         $_SESSION['xemTruocPhucKhao'] = ['thiSinh' => $ts, 'ky' => $ky, 'mon' => $monDaXem];
     }
 }
 ?>
-<?php if ($maYeuCauDaTao) { ?>
-    <section class="panel">
-        <h2>Yêu cầu vừa tạo</h2>
-        <ul>
-            <?php foreach ($rows as $m) {
-                if (in_array($m['maYeuCau'], $maYeuCauDaTao, true)) { ?>
-                    <li><?php echo esc($m['tenMonThi']); ?> · <?php echo esc($m['maYeuCau']); ?>
-                        · <?php echo esc(trangThaiPK('Đã gửi')); ?></li>
-                <?php }
-            } ?>
-        </ul>
-    </section>
-<?php } ?>
 <section class="panel">
     <?php if ($xemTruoc) { ?>
         <h3>Danh sách môn đã chọn</h3>
@@ -160,11 +145,38 @@ if ($xemTruoc) {
             <?php foreach ($monDaXem as $ma) { ?>
                 <input type="hidden" name="mon[]" value="<?php echo esc($ma); ?>">
             <?php } ?>
-            <button name="gui">Xác nhận đăng ký</button>
-            <button name="chonlai" class="secondary">Chọn lại</button>
-            <button name="huyDangKy" class="secondary">Hủy</button>
+            <div class="workflow-actions">
+                <button name="gui">Xác nhận đăng ký</button>
+                <button name="chonlai" class="secondary">Chọn lại</button>
+            </div>
         <?php } else { ?>
-            <button name="preview">Xem danh sách đã chọn</button>
+            <div class="workflow-actions">
+                <button name="preview">Xem danh sách đã chọn</button>
+            </div>
         <?php } ?>
     </form>
 </section>
+<?php if ($maYeuCauDaTao || $loiDangKy !== '') { ?>
+    <dialog class="portal-dialog" aria-labelledby="phuckhao-ketqua-title" data-open-on-load>
+        <header class="portal-dialog-header">
+            <h2 id="phuckhao-ketqua-title"><?php
+                echo $maYeuCauDaTao ? 'Đăng ký phúc khảo thành công' : 'Không thể tiếp tục đăng ký phúc khảo';
+            ?></h2>
+            <form method="dialog">
+                <button type="submit" class="secondary" data-close-dialog autofocus>Đóng</button>
+            </form>
+        </header>
+        <?php if ($loiDangKy !== '') { ?>
+            <p class="alert error"><?php echo esc($loiDangKy); ?></p>
+        <?php } else { ?>
+            <ul>
+                <?php foreach ($rows as $m) {
+                    if (in_array($m['maYeuCau'], $maYeuCauDaTao, true)) { ?>
+                        <li><?php echo esc($m['tenMonThi']); ?> · <?php echo esc($m['maYeuCau']); ?>
+                            · <?php echo esc(trangThaiPK($m['trangThai'])); ?></li>
+                    <?php }
+                } ?>
+            </ul>
+        <?php } ?>
+    </dialog>
+<?php } ?>

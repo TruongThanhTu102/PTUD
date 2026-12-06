@@ -19,8 +19,11 @@ if ($cheDo === 'delete') {
 $tuKhoa = is_string($_GET['ten'] ?? null) ? $_GET['ten'] : '';
 $maTruongLoc = is_string($_GET['truong'] ?? null) ? $_GET['truong'] : '';
 $urlDanhSach = '?page=hoso&ky=' . urlencode($ky);
+$urlNhapHoSo = $urlDanhSach . '#nhap-hoc-sinh';
 $thongBao = '';
 $loi = '';
+$loiTungDong = [];
+$thongBaoDaCoHoSo = '';
 $lyDoChon = '';
 $lyDoNhap = '';
 $duLieuSua = [];
@@ -28,6 +31,7 @@ $duLieuSua = [];
 try {
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         kiemTraPost();
+        // UC03: đọc file để xem trước, chỉ tạo hồ sơ khi bấm xác nhận.
         if (isset($_POST['preview'])) {
             if ($ky === '') {
                 throw new Exception('Chọn kỳ tuyển sinh trước khi tải file hồ sơ.');
@@ -40,7 +44,6 @@ try {
                 'rows' => $rows,
                 'file' => basename($_FILES['excel']['name']),
             ];
-            $thongBao = 'Đã tải file. Vui lòng xem bảng kiểm tra dữ liệu.';
         } elseif (isset($_POST['confirm'])) {
             if ($ky === '' || ($_POST['kyImport'] ?? '') !== $ky) {
                 throw new Exception('Chọn kỳ tuyển sinh và xem lại dữ liệu trước khi xác nhận tạo hồ sơ.');
@@ -51,10 +54,19 @@ try {
             }
             $ketQua = $p->taoHoSoTuDanhSach($ky, $dotNhap['rows'], $dotNhap['file']);
             $soHoSoDaTao = $ketQua[0];
-            $loiTungDong = $ketQua[1];
-            $thongBao = 'Đã tạo ' . $soHoSoDaTao . ' hồ sơ.';
-            $loi = implode("; ", $loiTungDong);
-            unset($_SESSION['importHS']);
+            $loiTungDong = preg_grep('/^Dòng \d+: Đã có hồ sơ$/u', $ketQua[1], PREG_GREP_INVERT);
+            $soDongDaCoHoSo = count($ketQua[1]) - count($loiTungDong);
+            if ($soDongDaCoHoSo > 0) {
+                $thongBaoDaCoHoSo = 'Có ' . $soDongDaCoHoSo . ' dòng đã có hồ sơ trong kỳ tuyển sinh này.';
+            }
+            if ($soHoSoDaTao > 0) {
+                $thongBao = 'Đã tạo ' . $soHoSoDaTao . ' hồ sơ.';
+                unset($_SESSION['importHS']);
+            } elseif ($thongBaoDaCoHoSo !== '' && !$loiTungDong) {
+                $thongBaoDaCoHoSo .= ' Vui lòng kiểm tra lại danh sách hồ sơ.';
+            } else {
+                $loi = 'Không tạo được hồ sơ nào. Vui lòng xem lý do bên dưới.';
+            }
         } elseif (isset($_POST['cancelimport'])) {
             unset($_SESSION['importHS']);
         } elseif (isset($_POST['save'])) {
@@ -63,7 +75,7 @@ try {
             }
             $p->capNhatHoSo($ky, $maHoSo, $_POST);
             $thongBao = 'Cập nhật hồ sơ thành công.';
-            $maHoSo = '';
+        // UC03: nhận lý do hủy từ biểu mẫu hoso_huy.php và chuyển sang Controller.
         } elseif (isset($_POST['huy'])) {
             if ($ky === '' || $cheDo !== 'cancel' || $maHoSo === '') {
                 throw new Exception('Vui lòng chọn hồ sơ cần hủy.');
@@ -105,6 +117,9 @@ try {
                 $duLieuSua[$truong] = $_POST[$truong];
             }
         }
+        if ($e instanceof CCCDTrungException) {
+            unset($duLieuSua['CCCD']);
+        }
     }
     if ($e instanceof mysqli_sql_exception) {
         if ($cheDo === 'cancel' && isset($_POST['huy'])) {
@@ -120,14 +135,6 @@ try {
 
 
 <div class="uc03">
-    <?php if ($thongBao != '') { ?>
-        <div class="alert success">
-            <?php echo esc($thongBao); ?>
-        </div>
-    <?php } ?>
-    <?php if ($loi != '') { ?>
-        <div class="alert error"><?php echo esc($loi); ?></div>
-    <?php } ?>
     <?php
     // Tải hồ sơ một lần rồi chuyển dữ liệu cho màn hình chi tiết hoặc hủy.
     if ($ky !== '' && $maHoSo != '') {
@@ -216,7 +223,7 @@ try {
                                     <div class="record-actions">
                                         <?php if ($r['trangThai'] != 'Đã hủy') { ?>
                                             <a class="action-btn action-edit" href="<?php echo esc($urlDanhSach . '&id=' . urlencode($r['maHoSo']) . '&mode=edit'); ?>">Sửa</a>
-                                            <a class="action-btn action-delete" href="<?php echo esc($urlDanhSach . '&id=' . urlencode($r['maHoSo']) . '&mode=cancel'); ?>">Hủy hồ sơ</a>
+                                            <a class="action-btn action-delete" href="<?php echo esc($urlDanhSach . '&id=' . urlencode($r['maHoSo']) . '&mode=cancel'); ?>">Hủy</a>
                                         <?php } else { ?>
                                             <a class="action-btn" href="<?php echo esc($urlDanhSach . '&id=' . urlencode($r['maHoSo'])); ?>">Xem</a>
                                         <?php } ?>
@@ -247,7 +254,7 @@ try {
                 <p class="muted"><?php echo $coKyTuyenSinh ? 'Chọn kỳ tuyển sinh trước khi tải file.' : 'Sở cần thiết lập kỳ tuyển sinh để bạn có thể tải file hồ sơ.'; ?></p>
             <?php } ?>
             <a href="mau/mau_hoso.xlsx" download>Tải file mẫu Excel</a>
-            <form method="post" action="<?php echo esc($urlDanhSach); ?>" enctype="multipart/form-data" class="upload">
+            <form method="post" action="<?php echo esc($urlNhapHoSo); ?>" enctype="multipart/form-data" class="upload">
                 <?php token(); ?>
                 <input type="file" name="excel" accept=".xlsx,.csv" required <?php if ($ky === '') echo 'disabled'; ?>>
                 <button name="preview" <?php if ($ky === '') echo 'disabled'; ?>>Tải lên và kiểm tra</button>
@@ -315,7 +322,7 @@ try {
                         </tbody>
                     </table>
                 </div>
-                <form method="post" action="<?php echo esc($urlDanhSach . '#nhap-hoc-sinh'); ?>">
+                <form method="post" action="<?php echo esc($urlNhapHoSo); ?>" class="workflow-actions">
                     <?php token(); ?>
                     <input type="hidden" name="kyImport" value="<?php echo esc($ky); ?>">
                     <button name="confirm" onclick="return confirm('Tạo hồ sơ cho tất cả dòng hợp lệ trong kỳ đang chọn?')">Xác nhận tạo hồ sơ hợp lệ</button>
@@ -323,5 +330,41 @@ try {
                 </form>
             <?php } ?>
         </section>
+    <?php } ?>
+    <?php if ($thongBao !== '' || $thongBaoDaCoHoSo !== '' || $loi !== '' || $loiTungDong) { ?>
+        <dialog class="portal-dialog" aria-labelledby="hoso-thongbao-title" data-open-on-load>
+            <header class="portal-dialog-header">
+                <h2 id="hoso-thongbao-title"><?php
+                    if ($loi !== '' && isset($_POST['preview'])) {
+                        echo 'Không tải được hồ sơ';
+                    } elseif ($loi !== '' || ($thongBaoDaCoHoSo !== '' && $thongBao === '')) {
+                        echo 'Lỗi xử lý hồ sơ';
+                    } elseif (isset($_POST['confirm'])) {
+                        echo 'Kết quả tạo hồ sơ';
+                    } else {
+                        echo 'Thành công';
+                    }
+                ?></h2>
+                <form method="dialog">
+                    <button type="submit" class="secondary" data-close-dialog autofocus>Đóng</button>
+                </form>
+            </header>
+            <?php if ($thongBao !== '') { ?>
+                <p><?php echo esc($thongBao); ?></p>
+            <?php } ?>
+            <?php if ($loi !== '') { ?>
+                <p class="alert error"><?php echo esc($loi); ?></p>
+            <?php } ?>
+            <?php if ($thongBaoDaCoHoSo !== '' || $loiTungDong) { ?>
+                <ul class="alert error hoso-import-errors">
+                    <?php if ($thongBaoDaCoHoSo !== '') { ?>
+                        <li><?php echo esc($thongBaoDaCoHoSo); ?></li>
+                    <?php } ?>
+                    <?php foreach ($loiTungDong as $loiDong) { ?>
+                        <li><?php echo esc($loiDong); ?></li>
+                    <?php } ?>
+                </ul>
+            <?php } ?>
+        </dialog>
     <?php } ?>
 </div>
