@@ -9,10 +9,10 @@ class clsCPhach
         return $p->save($page, $data, $ky);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getAllPhach($maKy)
+    public function getAllPhach($maKy, $maMon = '')
     {
         $p = new clsMPhach();
-        return $p->selectAllPhach($maKy);
+        return $p->selectAllPhach($maKy, $maMon);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
     public function getMonThi($maKy)
@@ -24,5 +24,10 @@ class clsCPhach
     {
         $p = new clsMPhach();
         return $p->selectPhachTheoSo($maKy, $maPhach);
+    }
+
+    public function xemTruoc($maKy, $maMon): array
+    {
+        return (new clsMPhach())->xemTruoc($maKy, $maMon);
     }
 }

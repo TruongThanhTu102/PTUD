@@ -1,94 +1,95 @@
 <?php
-// View: nhận yêu cầu, gọi Controller và hiển thị dữ liệu.
-
-if (!defined('APP_ENTRY')) {
-    http_response_code(403);
-    exit;
-}
-include_once("controller/cPhach.php");
+if (!defined('APP_ENTRY')) exit;
+include_once 'controller/cPhach.php';
 $p = new clsCPhach();
-include("view/chung.php");
-// UC17
-$soPhachTim = trim((string)($_GET['soPhach'] ?? ''));
-?>
-<form class="tools" method="get">
-    <input type="hidden" name="page" value="phach">
-    <input type="hidden" name="ky" value="<?php echo esc($ky); ?>">
-    <label>Số phách
-        <input type="text" name="soPhach" value="<?php echo esc($soPhachTim); ?>" placeholder="Nhập số phách">
-    </label>
-    <button type="submit">Tra cứu bài thi</button>
-</form>
-
-<?php if ($soPhachTim !== '') {
-    $kqPhach = $p->getPhachTheoSo($ky, $soPhachTim);
-    if ($kqPhach->num_rows === 0) {
-        tb('Không tìm thấy bài thi có số phách này.');
-    } else {
-        $baiThi = $kqPhach->fetch_assoc();
-?>
-<div class="panel tablewrap">
-    <table>
-        <tr>
-            <th>Mã bài</th>
-            <th>Môn</th>
-            <th>Số phách</th>
-            <th>Trạng thái</th>
-        </tr>
-        <tr>
-            <td><?php echo esc($baiThi['maBaiThi']); ?></td>
-            <td><?php echo esc($baiThi['maMonThi']); ?></td>
-            <td><?php echo esc($baiThi['maPhach']); ?></td>
-            <td><?php echo esc($baiThi['trangThai']); ?></td>
-        </tr>
-    </table>
-</div>
-<?php
+$ds = dsKy();
+$ky = chonKy($ds, uuTienDangDienRa: true);
+$monOptions = array_column($p->getMonThi($ky)->fetch_all(MYSQLI_ASSOC), 'tenMonThi', 'maMonThi');
+$mon = is_string($_GET['subject'] ?? null) && isset($monOptions[$_GET['subject']]) ? $_GET['subject'] : '';
+$so = is_string($_GET['soPhach'] ?? null) ? trim($_GET['soPhach']) : '';
+$draft = $_SESSION['xemTruocPhach'][$ky][$mon] ?? null;
+$act = $_POST['phachAction'] ?? '';
+$msg = '';
+$error = '';
+if ($act !== '') {
+    try {
+        kiemTraPost();
+        if ($mon === '' || $ky === '' || ($_GET['ky'] ?? '') !== $ky) throw new Exception('Chọn kỳ tuyển sinh và môn thi.');
+        if ($act === 'preview') {
+            $rows = $p->xemTruoc($ky, $mon);
+            if (!$rows) throw new Exception('Không có bài thi cần tạo số phách.');
+            $draft = ['token' => bin2hex(random_bytes(16)), 'rows' => $rows];
+            $_SESSION['xemTruocPhach'][$ky][$mon] = $draft;
+        } elseif (in_array($act, ['confirm', 'cancel'], true)) {
+            if (!$draft || !is_string($_POST['draft'] ?? null) || !hash_equals($draft['token'], $_POST['draft'])) {
+                throw new Exception('Bản xem trước đã thay đổi. Vui lòng tạo lại số phách.');
+            }
+            if ($act === 'confirm') {
+                $p->save('phach', ['act' => 'save', 'subject' => $mon, 'draft' => $draft['rows']], $ky);
+                $msg = 'Đã lưu số phách cho ' . count($draft['rows']) . ' bài thi.';
+            }
+            $draft = null;
+            unset($_SESSION['xemTruocPhach'][$ky][$mon]);
+        } else {
+            throw new Exception('Thao tác không hợp lệ.');
+        }
+    } catch (Throwable $e) {
+        $error = $e instanceof mysqli_sql_exception ? 'Không thể lưu số phách. Vui lòng tạo lại bản xem trước.' : $e->getMessage();
     }
-} ?>
-
-<div class="panel tablewrap">
-    <?php $kqBang = $p->getAllPhach($ky); ?>
-    <table>
-        <tr>
-            <th>Mã bài</th>
-            <th>Môn</th>
-            <th>Số phách</th>
-            <th>Trạng thái</th>
-        </tr>
-        <?php if (mysqli_num_rows($kqBang) == 0) { ?>
-            <tr>
-<td colspan="4" class="muted">Chưa có dữ liệu.</td>
-</tr>
-        <?php } while ($dong = mysqli_fetch_assoc($kqBang)) { ?>
-            <tr>
-                <td><?php echo esc($dong['maBaiThi'] ?? "—"); ?></td>
-                <td><?php echo esc($dong['maMonThi'] ?? "—"); ?></td>
-                <td><?php echo esc($dong['maPhach'] ?? "—"); ?></td>
-                <td><?php echo esc($dong['trangThai'] ?? "—"); ?></td>
-            </tr>
-        <?php } ?>
-    </table>
-</div>
-
-<form class="panel" method="POST">
-    <?php token(); ?>
-    <input type="hidden" name="act" value="save">
-
-    <label>Môn cần tạo phách
-        <select name="subject">
-            <?php
-        $dsChon = $p->getMonThi($ky);
-        while ($chon = mysqli_fetch_assoc($dsChon)) {
+}
+$bai = ($so === '' ? $p->getAllPhach($ky, $mon) : $p->getPhachTheoSo($ky, $so))->fetch_all(MYSQLI_ASSOC);
+$pending = array_filter($bai, static fn($x) => !$x['maPhach'] && $x['trangThai'] !== 'Vắng thi');
+$url = '?page=phach&ky=' . urlencode($ky) . '&subject=' . urlencode($mon);
 ?>
-                <option value="<?php echo esc($chon['maMonThi']); ?>"
-                    <?php if ($chon['maMonThi'] == ('')) echo "selected"; ?>>
-                    <?php echo esc($chon['tenMonThi']); ?> (<?php echo esc($chon['maMonThi']); ?>)
-                </option>
-            <?php } ?>
-        </select>
-    </label>
-
-    <button type="submit" name="save" value="1">Tạo và lưu số phách</button>
-</form>
-<?php
+<h1>Quản lý phách</h1>
+<?php kyChon('phach', $ky, $ds); ?>
+<?php if ($msg) { ?><p class="alert success" role="status"><?php echo esc($msg); ?></p><?php } ?>
+<?php if ($error) { ?><p class="alert error" role="alert"><?php echo esc($error); ?></p><?php } ?>
+<section class="panel">
+    <h2>Danh sách bài thi</h2>
+    <form class="filter" method="get">
+        <input type="hidden" name="page" value="phach"><input type="hidden" name="ky" value="<?php echo esc($ky); ?>">
+        <label>Môn thi
+            <select name="subject">
+                <option value="">Tất cả môn thi</option>
+                <?php foreach ($monOptions as $ma => $ten) { ?><option value="<?php echo esc($ma); ?>"<?php if ($mon === $ma) echo ' selected'; ?>><?php echo esc($ten); ?></option><?php } ?>
+            </select>
+        </label>
+        <label>Số phách <input name="soPhach" maxlength="20" value="<?php echo esc($so); ?>"></label>
+        <button>Tra cứu</button>
+    </form>
+    <?php if ($mon !== '' && $so === '') { ?>
+        <form method="post" action="<?php echo esc($url); ?>" class="workflow-actions">
+            <?php token(); ?>
+            <span><?php echo count($pending); ?> bài chưa có số phách</span>
+            <?php if ($pending) { ?><button name="phachAction" value="preview">Tạo số phách</button><?php } ?>
+        </form>
+    <?php } ?>
+    <div class="tablewrap">
+        <table>
+            <thead><tr><th scope="col">Mã bài</th><th scope="col">Môn thi</th><th scope="col">Số phách</th><th scope="col">Trạng thái</th></tr></thead>
+            <tbody>
+                <?php if (!$bai) { ?><tr><td colspan="4">Không tìm thấy bài thi.</td></tr><?php } ?>
+                <?php foreach ($bai as $item) { ?>
+                    <tr><td><?php echo esc($item['maBaiThi']); ?></td><td><?php echo esc($item['tenMonThi']); ?></td><td><?php echo esc($item['maPhach'] ?? 'Chưa tạo'); ?></td><td><?php echo esc($item['trangThai']); ?></td></tr>
+                <?php } ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+<?php if ($draft && $so === '') { ?>
+<section class="panel">
+    <h2>Xem trước số phách môn <?php echo esc($monOptions[$mon]); ?></h2>
+    <div class="tablewrap">
+        <table>
+            <thead><tr><th scope="col">Mã bài</th><th scope="col">Số phách dự kiến</th></tr></thead>
+            <tbody><?php foreach ($draft['rows'] as $ma => $phach) { ?><tr><td><?php echo esc($ma); ?></td><td><?php echo esc($phach); ?></td></tr><?php } ?></tbody>
+        </table>
+    </div>
+    <form method="post" action="<?php echo esc($url); ?>" class="workflow-actions">
+        <?php token(); ?><input type="hidden" name="draft" value="<?php echo esc($draft['token']); ?>">
+        <button name="phachAction" value="confirm">Lưu số phách</button>
+        <button name="phachAction" value="cancel" class="secondary">Hủy</button>
+    </form>
+</section>
+<?php } ?>

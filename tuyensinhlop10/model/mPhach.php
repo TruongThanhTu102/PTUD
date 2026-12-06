@@ -19,15 +19,24 @@ class clsMPhach
             $act = $data['act'] ?? 'save';
             switch ($page) {
                 case 'phach':
-                    $rows = $c->query("SELECT b.maBaiThi FROM BaiThi b
-                       JOIN KyTuyenSinh k USING(maKyTuyenSinh)
-                       WHERE b.maKyTuyenSinh=$k AND b.maMonThi={$v['subject']} AND b.maPhach IS NULL AND b.trangThai<>'Vắng thi' AND k.trangThaiCongBoDiem=0 FOR UPDATE");
-                    if (!$rows->num_rows) {
+                    if (!isset($v['subject'])) throw new Exception('Chọn môn thi.');
+                    $subject = $v['subject'];
+                    $ids = array_column($this->baiCanTaoPhach($c, $k, $subject, true), 'maBaiThi');
+                    if (!$ids) {
                         throw new Exception('Không có bài cần tạo phách.');
                     }
-                    while ($r = $rows->fetch_assoc()) {
-                        $id = q($c, $r['maBaiThi']);
-                        $ph = q($c, maMoi('P'));
+                    $draft = $data['draft'] ?? $this->sinhPhach($c, $k, $subject, $ids);
+                    if (array_keys($draft) !== $ids) {
+                        throw new Exception('Danh sách bài thi đã thay đổi. Vui lòng tạo lại bản xem trước.');
+                    }
+                    $daSuDung = $this->phachDaDung($c, $k, $subject);
+                    foreach ($draft as $maBai => $soPhach) {
+                        if (!is_string($soPhach) || !preg_match('/^P[0-9A-F]{16}$/D', $soPhach) || isset($daSuDung[$soPhach])) {
+                            throw new Exception('Số phách đã được sử dụng. Vui lòng tạo lại bản xem trước.');
+                        }
+                        $daSuDung[$soPhach] = true;
+                        $id = q($c, $maBai);
+                        $ph = q($c, $soPhach);
                         $c->query("UPDATE BaiThi SET maPhach=$ph WHERE maBaiThi=$id");
                     }
                     break;
@@ -50,15 +59,55 @@ class clsMPhach
             }
         }
     }
-    // Truy vấn danh sách hoặc thông tin cần hiển thị.
-    public function selectAllPhach($maKy)
+    private function baiCanTaoPhach($c, $ky, $mon, $lock = false): array
+    {
+        $sql = "SELECT b.maBaiThi FROM BaiThi b JOIN KyTuyenSinh k USING(maKyTuyenSinh)
+                WHERE b.maKyTuyenSinh=$ky AND b.maMonThi=$mon AND b.maPhach IS NULL
+                  AND b.trangThai<>'Vắng thi' AND k.trangThaiCongBoDiem=0 ORDER BY b.maBaiThi";
+        return $c->query($sql . ($lock ? ' FOR UPDATE' : ''))->fetch_all(MYSQLI_ASSOC);
+    }
+
+    private function phachDaDung($c, $ky, $mon): array
+    {
+        $rows = $c->query("SELECT maPhach FROM BaiThi WHERE maKyTuyenSinh=$ky AND maMonThi=$mon AND maPhach IS NOT NULL");
+        return array_fill_keys(array_map('strtoupper', array_column($rows->fetch_all(MYSQLI_ASSOC), 'maPhach')), true);
+    }
+
+    private function sinhPhach($c, $ky, $mon, array $ids): array
+    {
+        $used = $this->phachDaDung($c, $ky, $mon);
+        $draft = [];
+        foreach ($ids as $id) {
+            do {
+                $phach = maMoi('P');
+            } while (isset($used[$phach]));
+            $used[$phach] = true;
+            $draft[$id] = $phach;
+        }
+        return $draft;
+    }
+
+    public function xemTruoc($maKy, $maMon): array
+    {
+        $con = (new clsKetNoi())->moketnoi();
+        try {
+            $ky = q($con, $maKy);
+            $mon = q($con, $maMon);
+            return $this->sinhPhach($con, $ky, $mon, array_column($this->baiCanTaoPhach($con, $ky, $mon), 'maBaiThi'));
+        } finally {
+            $con->close();
+        }
+    }
+
+    public function selectAllPhach($maKy, $maMon = '')
     {
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $k = q($con, $maKy);
-        $sql = "SELECT maBaiThi,maMonThi,maPhach,trangThai
-                FROM BaiThi
-                WHERE maKyTuyenSinh=$k";
+        $where = $maMon === '' ? '' : ' AND b.maMonThi=' . q($con, $maMon);
+        $sql = "SELECT b.maBaiThi,b.maMonThi,m.tenMonThi,b.maPhach,b.trangThai
+                FROM BaiThi b JOIN MonThi m USING(maMonThi)
+                WHERE b.maKyTuyenSinh=$k$where ORDER BY m.tenMonThi,b.maBaiThi";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;
@@ -70,11 +119,9 @@ class clsMPhach
         $con = $p->moketnoi();
         $k = q($con, $maKy);
         $phach = q($con, trim($maPhach));
-        $sql = "SELECT maBaiThi,maMonThi,maPhach,trangThai
-                FROM BaiThi
-                WHERE maKyTuyenSinh=$k
-                  AND maPhach=$phach
-                LIMIT 1";
+        $sql = "SELECT b.maBaiThi,b.maMonThi,m.tenMonThi,b.maPhach,b.trangThai
+                FROM BaiThi b JOIN MonThi m USING(maMonThi)
+                WHERE b.maKyTuyenSinh=$k AND b.maPhach=$phach ORDER BY m.tenMonThi";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

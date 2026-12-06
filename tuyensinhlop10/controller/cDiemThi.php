@@ -32,6 +32,18 @@ class clsCDiemThi
         $p = new clsMDiemThi();
         return $p->selectTruongTHPT();
     }
+    // Gọi phương thức Model tương ứng và trả kết quả về View.
+    public function getMonThi($maKy)
+    {
+        $p = new clsMDiemThi();
+        return $p->selectMonThi($maKy);
+    }
+    // Gọi phương thức Model tương ứng và trả kết quả về View.
+    public function getHoSoDuThi($maKy)
+    {
+        $p = new clsMDiemThi();
+        return $p->selectHoSoDuThi($maKy);
+    }
     public function readCSV($file)
     {
         $p = new clsMDiemThi();

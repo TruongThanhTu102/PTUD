@@ -7,7 +7,7 @@ include_once("controller/cNhapDiem.php");
 $p = new clsCNhapDiem();
 include("view/chung.php");
 
-$nhanSu = $_SESSION['maNhanSu'];
+$nhanSu = ($_SESSION['maNhanSu'] ?? '');
 $selectedSubject = $_POST['subject'] ?? $_GET['subject'] ?? '';
 $selectedRoom = $_POST['room'] ?? $_GET['room'] ?? '';
 $monThi = [];
@@ -15,10 +15,12 @@ $dsMonThi = $p->getMonThi($ky, $nhanSu);
 while ($row = $dsMonThi->fetch_assoc()) {
     $monThi[] = $row;
 }
+$chiXem = (bool)($monThi[0]['chiXem'] ?? false);
 ?>
 <?php if (!$monThi) { ?>
     <?php tb('Không có phạm vi chấm thi được phân công.'); ?>
 <?php } else { ?>
+    <?php if ($chiXem) tb('Điểm thi của năm học này đã khóa. Bạn có thể xem điểm theo môn và phòng thi.'); ?>
     <form class="tools" method="get">
         <input type="hidden" name="page" value="nhapdiem">
         <input type="hidden" name="ky" value="<?php echo esc($ky); ?>">
@@ -87,11 +89,14 @@ while ($row = $dsMonThi->fetch_assoc()) {
                     tb('Không có bài thi thuộc phạm vi chấm trong phòng thi này.');
                 } else {
             ?>
-                    <form class="panel" method="post">
+                    <section class="panel">
+                    <?php if (!$chiXem) { ?>
+                        <form method="post">
                         <?php token(); ?>
                         <input type="hidden" name="act" value="save">
                         <input type="hidden" name="subject" value="<?php echo esc($selectedSubject); ?>">
                         <input type="hidden" name="room" value="<?php echo esc($selectedRoom); ?>">
+                    <?php } ?>
                         <div class="tablewrap">
                             <table>
                                 <thead>
@@ -106,7 +111,7 @@ while ($row = $dsMonThi->fetch_assoc()) {
                                 <tbody>
                                     <?php while ($row = $rows->fetch_assoc()) {
                                         $score = $row['diemSo'];
-                                        if (isset($_POST['scores']) && is_array($_POST['scores']) && array_key_exists($row['maBaiThi'], $_POST['scores'])) {
+                                        if (!$chiXem && isset($_POST['scores']) && is_array($_POST['scores']) && array_key_exists($row['maBaiThi'], $_POST['scores'])) {
                                             $postedScore = $_POST['scores'][$row['maBaiThi']];
                                             $score = is_scalar($postedScore) ? $postedScore : '';
                                         }
@@ -115,15 +120,24 @@ while ($row = $dsMonThi->fetch_assoc()) {
                                             <td><?php echo esc($row['maPhach']); ?></td>
                                             <td><?php echo esc($row['tenMonThi']); ?></td>
                                             <td><?php echo esc($row['maPhongThi']); ?></td>
-                                            <td><input type="number" min="0" max="10" step="0.01" name="scores[<?php echo esc($row['maBaiThi']); ?>]" value="<?php echo esc($score); ?>"></td>
+                                            <td>
+                                                <?php if ($chiXem) { ?>
+                                                    <?php echo esc($score ?? '—'); ?>
+                                                <?php } else { ?>
+                                                    <input type="number" min="0" max="10" step="0.01" name="scores[<?php echo esc($row['maBaiThi']); ?>]" value="<?php echo esc($score); ?>">
+                                                <?php } ?>
+                                            </td>
                                             <td><?php echo esc($row['trangThai']); ?></td>
                                         </tr>
                                     <?php } ?>
                                 </tbody>
                             </table>
                         </div>
+                    <?php if (!$chiXem) { ?>
                         <button type="submit" name="save" value="1">Lưu điểm</button>
-                    </form>
+                        </form>
+                    <?php } ?>
+                    </section>
     <?php
                 }
             }

@@ -24,8 +24,23 @@ class clsMCongBo
                         throw new Exception('Kỳ không tồn tại.');
                     }
                     if ($act === 'publishscore') {
-                        if ($row['trangThaiCongBoDiem'] || !$c->query("SELECT maBaiThi FROM BaiThi WHERE maKyTuyenSinh=$k")->num_rows || $c->query("SELECT maBaiThi FROM BaiThi WHERE maKyTuyenSinh=$k AND trangThai<>'Vắng thi' AND diemSo IS NULL")->num_rows) {
-                            throw new Exception('Điểm chưa đầy đủ hoặc đã công bố.');
+                        if ($row['trangThaiCongBoDiem']) {
+                            throw new Exception('Điểm thi đã được công bố.');
+                        }
+                        $lich = $c->query("SELECT MAX(DATE_ADD(TIMESTAMP(ngayThi,gioBatDau),
+                            INTERVAL thoiGianLamBai MINUTE)) AS ketThuc FROM LichThi WHERE maKyTuyenSinh=$k")->fetch_assoc();
+                        if (!$lich['ketThuc'] || strtotime($lich['ketThuc']) > time()) {
+                            throw new Exception('Chưa kết thúc các buổi thi của kỳ.');
+                        }
+                        if (!$c->query("SELECT maBaiThi FROM BaiThi WHERE maKyTuyenSinh=$k LIMIT 1")->num_rows ||
+                            $c->query("SELECT maBaiThi FROM BaiThi WHERE maKyTuyenSinh=$k
+                                AND trangThai<>'Vắng thi' AND (trangThai<>'Đã chấm' OR diemSo IS NULL) LIMIT 1")->num_rows ||
+                            $c->query("SELECT h.maHoSo FROM HoSoTuyenSinh h
+                                JOIN LichThi l ON l.maKyTuyenSinh=h.maKyTuyenSinh
+                                LEFT JOIN BaiThi b ON b.maHoSo=h.maHoSo AND b.maMonThi=l.maMonThi AND b.maKyTuyenSinh=l.maKyTuyenSinh
+                                WHERE h.maKyTuyenSinh=$k AND h.daDuThi=1 AND h.trangThai<>'Đã hủy'
+                                  AND b.maBaiThi IS NULL LIMIT 1")->num_rows) {
+                            throw new Exception('Chưa có đủ bài thi hoặc còn bài thi chưa chấm.');
                         }
                         $c->query("UPDATE KyTuyenSinh SET trangThaiCongBoDiem=1,ngayCongBoDiem=NOW() WHERE maKyTuyenSinh=$k");
                         break;
@@ -33,8 +48,8 @@ class clsMCongBo
                     if ($row['trangThaiCongBoKetQua']) {
                         throw new Exception('Đã công bố kết quả.');
                     }
-                    // Chỉ cho phép cập nhật thủ công kết quả hoặc trạng thái kiểm tra khi đủ điều kiện.
-                    if (in_array($act, ['result', 'check'], true)) {
+                    // Chỉ cho phép cập nhật thủ công kết quả, điểm chuẩn hoặc trạng thái kiểm tra khi đủ điều kiện.
+                    if (in_array($act, ['result', 'cutoff', 'check'], true)) {
                         if (!$row['trangThaiCongBoDiem'] || strtotime($row['ngayBatDauXetTuyen']) > time()) {
                             throw new Exception('Chưa đến giai đoạn xét tuyển hoặc điểm chưa công bố.');
                         }
@@ -58,6 +73,18 @@ class clsMCongBo
                         $c->query("INSERT INTO KetQuaXetTuyen(maKetQua,maNguyenVong,maHoSo,tongDiem,ketQua) VALUES($new,$id,$hs,{$v['score']},{$v['result']}) ON DUPLICATE KEY UPDATE tongDiem=VALUES(tongDiem),ketQua=VALUES(ketQua),daKiemTra=0");
                         break;
                     }
+                    if ($act === 'cutoff') {
+                        if (!is_numeric($data['score'] ?? null) || $data['score'] < 0 || $data['score'] > 999.99 ||
+                            !in_array($data['rank'] ?? null, ['1', '2', '3'], true)) {
+                            throw new Exception('Điểm chuẩn không hợp lệ.');
+                        }
+                        if (!$c->query("SELECT maTruong FROM ChiTieuTuyenSinh WHERE maKyTuyenSinh=$k
+                            AND maTruong=$id AND trangThai='Đang áp dụng'")->num_rows) {
+                            throw new Exception('Trường chưa có chỉ tiêu trong kỳ tuyển sinh.');
+                        }
+                        $c->query("INSERT INTO DiemChuan VALUES($k,$id,{$v['rank']},{$v['score']}) ON DUPLICATE KEY UPDATE diemChuan=VALUES(diemChuan)");
+                        break;
+                    }
                     if ($act === 'check') {
                         $c->query("UPDATE KetQuaXetTuyen q
                        JOIN NguyenVong n USING(maNguyenVong)
@@ -67,6 +94,10 @@ class clsMCongBo
                     }
                     if ($act !== 'publish') {
                         throw new Exception('Thao tác công bố không hợp lệ.');
+                    }
+                    if (!$row['trangThaiCongBoDiem'] || strtotime($row['ngayBatDauXetTuyen']) > time() ||
+                        strtotime($row['ngayKetThucPhucKhao']) >= time()) {
+                        throw new Exception('Chỉ công bố kết quả sau khi đã công bố điểm, hết hạn phúc khảo và đến giai đoạn xét tuyển.');
                     }
                     if (!$c->query("SELECT maNguyenVong FROM NguyenVong WHERE maKyTuyenSinh=$k")->num_rows) {
                         throw new Exception('Kết quả xét tuyển chưa đầy đủ.');
@@ -154,11 +185,12 @@ class clsMCongBo
                            ELSE 0 END),0) AS tongDiemThi,
                        COALESCE(SUM(CASE WHEN b.trangThai='Vắng thi' THEN 1 ELSE 0 END),0) AS soMonVang,
                        q.maKetQua,q.tongDiem AS tongDiemDaLuu,q.ketQua AS ketQuaDaLuu,
-                       q.trangThai AS trangThaiDaLuu
+                       q.trangThai AS trangThaiDaLuu,k.trangThaiCongBoKetQua
                 FROM NguyenVong n
                 JOIN HoSoTuyenSinh h ON h.maHoSo=n.maHoSo
                 JOIN ThiSinh s ON s.maThiSinh=h.maThiSinh
                 JOIN TruongTHPT t ON t.maTruong=n.maTruong
+                JOIN KyTuyenSinh k ON k.maKyTuyenSinh=n.maKyTuyenSinh
                 LEFT JOIN LichThi l ON l.maKyTuyenSinh=n.maKyTuyenSinh
                 LEFT JOIN BaiThi b ON b.maHoSo=n.maHoSo
                     AND b.maKyTuyenSinh=n.maKyTuyenSinh AND b.maMonThi=l.maMonThi
@@ -169,7 +201,7 @@ class clsMCongBo
                 GROUP BY n.maNguyenVong,n.maHoSo,n.maTruong,n.thuTuNguyenVong,
                          h.diemUuTien,h.trangThai,h.trangThaiDuThi,
                          s.soThiSinh,s.hoTen,t.tenTruong,d.diemChuan,
-                         q.maKetQua,q.tongDiem,q.ketQua,q.trangThai
+                         q.maKetQua,q.tongDiem,q.ketQua,q.trangThai,k.trangThaiCongBoKetQua
                 ORDER BY n.maHoSo,n.thuTuNguyenVong";
         $result = $con->query($sql);
         $byHoSo = [];
@@ -215,10 +247,11 @@ class clsMCongBo
                     'hoTen' => $nguyenVong['hoTen'],
                     'tenTruong' => $nguyenVong['tenTruong'],
                     'thuTuNguyenVong' => $nguyenVong['thuTuNguyenVong'],
-                    'tongDiem' => $tongDiem,
-                    'ketQua' => $tinhKetQua
+                    'tongDiem' => $nguyenVong['trangThaiCongBoKetQua'] ? $nguyenVong['tongDiemDaLuu'] : $tongDiem,
+                    'ketQua' => $nguyenVong['trangThaiCongBoKetQua'] ? $nguyenVong['ketQuaDaLuu'] : ($tinhKetQua
                         ? ($nguyenVongTrungTuyen === $nguyenVong['maNguyenVong'] ? 'Đậu' : 'Không đậu')
-                        : null,
+                        : null),
+                    'diemChuan' => $nguyenVong['diemChuan'],
                     'trangThai' => $nguyenVong['trangThaiDaLuu'] ?? 'Chưa công bố',
                     'maKetQua' => $nguyenVong['maKetQua'],
                     'duDiemThi' => $duDiemThi,
@@ -274,10 +307,16 @@ class clsMCongBo
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $k = q($con, $maKy);
-        $sql = "SELECT t.*
+        $sql = "SELECT t.maTruong,t.tenTruong,
+                       MAX(CASE WHEN d.thuTuNguyenVong=1 THEN d.diemChuan END) AS nv1,
+                       MAX(CASE WHEN d.thuTuNguyenVong=2 THEN d.diemChuan END) AS nv2,
+                       MAX(CASE WHEN d.thuTuNguyenVong=3 THEN d.diemChuan END) AS nv3
                 FROM TruongTHPT t
                 JOIN ChiTieuTuyenSinh c USING(maTruong)
-                WHERE c.maKyTuyenSinh=$k";
+                LEFT JOIN DiemChuan d ON d.maKyTuyenSinh=c.maKyTuyenSinh AND d.maTruong=t.maTruong
+                WHERE c.maKyTuyenSinh=$k AND c.trangThai='Đang áp dụng'
+                GROUP BY t.maTruong,t.tenTruong
+                ORDER BY t.tenTruong";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;
