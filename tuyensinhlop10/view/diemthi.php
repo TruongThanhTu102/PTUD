@@ -9,23 +9,25 @@ include_once("controller/cDiemThi.php");
 $p = new clsCDiemThi();
 include("view/so_chung.php");
 // UC13
-$importKey = 'import_diemthi';
-$importMessage = '';
+$importKey = 'import_diemthi_draft';
+$importMessageKey = 'import_diemthi_message';
+$importMessage = $_SESSION[$importMessageKey] ?? '';
+unset($_SESSION[$importMessageKey]);
 $importResult = null;
 $importRows = null;
+$importSaved = false;
 try {
     if (isset($_POST['previewImportDiemThi'])) {
         kiemTraPost();
         if ($ky === '' || ($_GET['ky'] ?? '') !== $ky) throw new Exception('Chọn kỳ tuyển sinh trước khi nhập file.');
-        unset($_SESSION[$importKey]);
         $file = $_FILES['file'] ?? [];
+        unset($_SESSION[$importKey]);
         $_SESSION[$importKey] = [
             'ky' => $ky,
             'rows' => $p->readCSV($file),
-            'name' => basename($file['name']),
             'version' => bin2hex(random_bytes(16)),
         ];
-        $importMessage = 'Đã đọc file. Kiểm tra dữ liệu trước khi xác nhận lưu.';
+        $importMessage = 'Đã tải file. Kiểm tra dữ liệu trước khi lưu.';
     } elseif (isset($_POST['confirmImportDiemThi']) || isset($_POST['cancelImportDiemThi'])) {
         kiemTraPost();
         $draft = $_SESSION[$importKey] ?? null;
@@ -33,17 +35,20 @@ try {
             !is_string($draft['version'] ?? null) ||
             !is_string($_POST['importVersion'] ?? null) ||
             !hash_equals($draft['version'], $_POST['importVersion'])) {
-            throw new Exception('Bảng xem trước đã hết hiệu lực. Vui lòng tải lại file.');
+            throw new Exception('Bảng kiểm tra đã hết hiệu lực. Vui lòng tải lại file.');
         }
         if (isset($_POST['cancelImportDiemThi'])) {
             unset($_SESSION[$importKey]);
-            $importMessage = 'Đã hủy nhập CSV.';
+            $importMessage = 'Đã hủy nhập file.';
         } else {
-            $importResult = $p->processCSV($ky, $draft['rows'], false);
-            unset($_SESSION[$importKey]);
             $importRows = $draft['rows'];
-            $importMessage = 'Đã lưu ' . $importResult[0] . ' điểm thi. ' .
-                (count($importRows) - $importResult[0]) . ' dòng cần chỉnh sửa.';
+            $importResult = $p->processCSV($ky, $importRows, false);
+            unset($_SESSION[$importKey]);
+            $failedCount = count($importRows) - $importResult[0];
+            $importMessage = 'Đã lưu ' . $importResult[0] . ' điểm thi' .
+                ($failedCount ? '; ' . $failedCount . ' dòng không thể lưu.' : '.');
+            $_SESSION[$importMessageKey] = $importMessage;
+            $importSaved = true;
         }
     }
 } catch (Throwable $e) {
@@ -57,7 +62,9 @@ if (!is_array($importDraft) || ($importDraft['ky'] ?? null) !== $ky) {
     $importDraft = null;
 }
 $entryMode = '';
-if (is_string($_POST['entryMode'] ?? null) && in_array($_POST['entryMode'], ['single', 'multiple'], true)) {
+if ($importSaved || isset($_POST['cancelImportDiemThi'])) {
+    $entryMode = '';
+} elseif (is_string($_POST['entryMode'] ?? null) && in_array($_POST['entryMode'], ['single', 'multiple'], true)) {
     $entryMode = $_POST['entryMode'];
 } elseif ($importDraft) {
     $entryMode = 'multiple';
@@ -66,6 +73,7 @@ $idDiemThi = is_string($_GET['diem'] ?? null) ? $_GET['diem'] : '';
 $keyword = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 $urlDiemThi = '?page=diemthi&ky=' . urlencode($ky) . ($keyword !== '' ? '&q=' . urlencode($keyword) : '');
 $cacDiemThi = $p->getAllDiemThi($ky)->fetch_all(MYSQLI_ASSOC);
+$cacPhongThi = $p->getPhongThi($ky)->fetch_all(MYSQLI_ASSOC);
 $diemThiChiTiet = array_column($cacDiemThi, null, 'maDiemThi')[$idDiemThi] ?? null;
 $suaDiem = $diemThiChiTiet && ($_GET['mode'] ?? '') === 'edit';
 if ($suaDiem) $entryMode = 'single';
@@ -83,11 +91,13 @@ $soPhong = $posted['rooms'] ?? ($diemThiChiTiet['soPhongThi'] ?? 1);
     <form method="POST" enctype="multipart/form-data" action="<?php echo esc($suaDiem ? $urlDiemThi . '&diem=' . urlencode($idDiemThi) . '&mode=edit' : $urlDiemThi); ?>">
         <?php token(); ?>
         <input type="hidden" name="entryMode" id="diemthiEntryMode" value="<?php echo esc($entryMode); ?>">
-        <div class="tools" <?php if ($suaDiem) echo 'hidden'; ?>>
-            <button type="button" class="<?php echo $entryMode === 'single' ? '' : 'secondary'; ?>" data-entry-mode="single" aria-pressed="<?php echo $entryMode === 'single' ? 'true' : 'false'; ?>">Thêm một điểm thi</button>
+        <?php if (!$suaDiem) { ?>
+        <div class="tools">
+            <button type="button" class="<?php echo $entryMode === 'single' ? '' : 'secondary'; ?>" data-entry-mode="single" aria-pressed="<?php echo $entryMode === 'single' ? 'true' : 'false'; ?>">Thêm 1 điểm thi</button>
             <button type="button" class="<?php echo $entryMode === 'multiple' ? '' : 'secondary'; ?>" data-entry-mode="multiple" aria-pressed="<?php echo $entryMode === 'multiple' ? 'true' : 'false'; ?>">Thêm nhiều điểm thi</button>
         </div>
-        <fieldset id="singleEntryFields" <?php if ($entryMode !== 'single') echo 'hidden disabled'; ?>>
+        <?php } ?>
+        <fieldset id="singleEntryFields" <?php if ($entryMode !== 'single' && !$suaDiem) echo 'hidden disabled'; ?>>
             <legend>Thông tin điểm thi</legend>
             <input type="hidden" name="act" value="<?php echo $suaDiem ? 'update' : 'create'; ?>">
             <label>Mã điểm thi
@@ -113,62 +123,97 @@ $soPhong = $posted['rooms'] ?? ($diemThiChiTiet['soPhongThi'] ?? 1);
             <button type="submit" name="save" value="1"><?php echo $suaDiem ? 'Lưu thay đổi' : 'Thêm điểm thi'; ?></button>
             <?php if ($suaDiem) { ?><a class="btn secondary" href="<?php echo esc($urlDiemThi); ?>">Quay lại</a><?php } ?>
         </fieldset>
+        <?php if (!$suaDiem) { ?>
         <fieldset id="multipleEntryFields" <?php if ($entryMode !== 'multiple') echo 'hidden disabled'; ?>>
-            <legend>Nhập nhanh từ file CSV</legend>
-            <p><a href="mau/diemthi_mau.csv" download>Tải mẫu CSV</a></p>
+            <legend>Nhập nhiều điểm thi từ file CSV</legend>
+            <p><a href="mau/diemthi_mau.csv" download>Tải file mẫu CSV</a></p>
             <div class="upload">
                 <input type="file" name="file" accept=".csv,text/csv" required <?php if ($ky === '') echo 'disabled'; ?>>
-                <button type="submit" name="previewImportDiemThi" value="1" <?php if ($ky === '') echo 'disabled'; ?>>Tải lên và kiểm tra</button>
+                <button type="submit" name="previewImportDiemThi" value="1" <?php if ($ky === '') echo 'disabled'; ?>>Tải file lên</button>
             </div>
         </fieldset>
+        <?php } ?>
     </form>
-    <?php if ($importMessage !== '') tb($importMessage); ?>
-    <?php if (($importDraft || $importRows) && $entryMode === 'multiple') {
-        $importRows = $importRows ?? $importDraft['rows'];
-        [$soHopLe, $importChecks] = $importResult ?? $p->processCSV($ky, $importRows, true);
+    <?php if ($importMessage !== '' && !$importSaved) tb($importMessage); ?>
+    <?php if ($importDraft && $entryMode === 'multiple') {
+        $importRows = $importDraft['rows'];
         ?>
-        <h3><?php echo $importDraft ? 'Xem trước dữ liệu' : 'Kết quả nhập'; ?></h3>
+        <h3>Dữ liệu đã tải lên</h3>
         <div class="tablewrap">
             <table>
-                <thead><tr><th>Dòng</th><th>Mã điểm thi</th><th>Mã trường THPT</th><th>Số phòng</th><th>Kiểm tra</th></tr></thead>
+                <thead><tr><th>Dòng</th><th>Mã điểm thi</th><th>Mã trường THPT</th><th>Số phòng</th></tr></thead>
                 <tbody>
                     <?php foreach ($importRows as $index => $row) { ?>
                         <tr>
                             <td><?php echo $index + 2; ?></td>
                             <?php foreach ($row as $value) { ?><td><?php echo esc($value); ?></td><?php } ?>
-                            <td><?php echo esc($importChecks[$index] ?? 'Không hợp lệ'); ?></td>
                         </tr>
                     <?php } ?>
                 </tbody>
             </table>
         </div>
-        <?php if ($importDraft) { ?><form class="tools" method="POST">
+        <form class="tools" method="POST">
             <?php token(); ?>
             <input type="hidden" name="entryMode" value="multiple">
             <input type="hidden" name="importVersion" value="<?php echo esc($importDraft['version']); ?>">
-            <button type="submit" name="confirmImportDiemThi" value="1" <?php if (!$soHopLe) echo 'disabled'; ?>>Lưu các dòng hợp lệ</button>
+            <button type="submit" name="confirmImportDiemThi" value="1">Lưu dữ liệu</button>
             <button type="submit" name="cancelImportDiemThi" value="1" class="secondary">Hủy</button>
-        </form><?php } ?>
+        </form>
     <?php } ?>
 </dialog>
-<?php if ($idDiemThi !== '' && !$suaDiem) { ?>
-    <section class="panel" id="chi-tiet-diem-thi">
-        <h2>Chi tiết điểm thi</h2>
-        <?php if ($diemThiChiTiet) { ?>
-            <ul class="workflow-meta">
-                <li><strong><?php echo esc($diemThiChiTiet['tenDiemThi']); ?></strong></li>
-                <li><?php echo esc($diemThiChiTiet['diaChi']); ?></li>
-                <li><?php echo esc($diemThiChiTiet['soPhongThi']); ?> phòng</li>
-                <li><?php echo esc($diemThiChiTiet['trangThai']); ?></li>
-            </ul>
-        <?php } else { tb('Không tìm thấy điểm thi trong kỳ đã chọn.'); } ?>
-    </section>
+<?php if ($importMessage !== '' && $entryMode === '') tb($importMessage); ?>
+<?php foreach ($cacDiemThi as $dongChiTiet) {
+    $dialogId = 'chi-tiet-' . $dongChiTiet['maDiemThi'];
+    moHopThoai($dialogId, 'Chi tiết điểm thi', $urlDiemThi, false, true);
+    $cacPhongCuaDiem = array_values(array_filter($cacPhongThi, static function ($phong) use ($dongChiTiet) {
+        return ($phong['maDiemThi'] ?? '') === ($dongChiTiet['maDiemThi'] ?? '');
+    }));
+?>
+    <div class="tablewrap">
+        <table>
+            <tbody>
+                <tr><th>Mã điểm thi</th><td><?php echo esc($dongChiTiet['maDiemThi'] ?? '—'); ?></td></tr>
+                <tr><th>Tên điểm thi</th><td><?php echo esc($dongChiTiet['tenDiemThi'] ?? '—'); ?></td></tr>
+                <tr><th>Mã trường THPT</th><td><?php echo esc($dongChiTiet['maTruong'] ?? '—'); ?></td></tr>
+                <tr><th>Địa chỉ</th><td><?php echo esc($dongChiTiet['diaChi'] ?: '—'); ?></td></tr>
+                <tr><th>Số phòng thi</th><td><?php echo esc($dongChiTiet['soPhongThi'] ?? '—'); ?></td></tr>
+                <tr><th>Trạng thái</th><td><?php echo esc($dongChiTiet['trangThai'] ?? '—'); ?></td></tr>
+            </tbody>
+        </table>
+    </div>
+    <h3>Danh sách phòng thi</h3>
+    <div class="tablewrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Mã phòng</th>
+                    <th>Tên phòng</th>
+                    <th>Sức chứa</th>
+                    <th>Số thí sinh đã xếp</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (!$cacPhongCuaDiem) { ?>
+                    <tr><td colspan="4" class="muted">Điểm thi chưa có phòng thi.</td></tr>
+                <?php } else {
+                    foreach ($cacPhongCuaDiem as $phong) { ?>
+                        <tr>
+                            <td><?php echo esc($phong['maPhongThi'] ?? '—'); ?></td>
+                            <td><?php echo esc($phong['tenPhongThi'] ?? '—'); ?></td>
+                            <td>24 thí sinh</td>
+                            <td><?php echo esc($phong['soLuongThiSinh'] ?? 0); ?></td>
+                        </tr>
+                    <?php }
+                } ?>
+            </tbody>
+        </table>
+    </div>
+</dialog>
 <?php } ?>
 <div class="panel tablewrap">
     <div class="list-head">
         <h2>Danh sách điểm thi</h2>
         <div class="grading-header-actions">
-        <button type="button" class="secondary" data-open-dialog="diemThiEntryOptions" data-mode="multiple" aria-haspopup="dialog"<?php if ($ky === '') echo ' disabled'; ?>>Nhập nhanh</button>
         <button type="button" data-open-dialog="diemThiEntryOptions" data-mode="single" aria-haspopup="dialog"<?php if ($ky === '') echo ' disabled'; ?>>Thêm điểm thi</button>
         </div>
     </div>
@@ -202,7 +247,7 @@ $soPhong = $posted['rooms'] ?? ($diemThiChiTiet['soPhongThi'] ?? 1);
                 <td><?php echo esc($dong['tenDiemThi'] ?? "—"); ?></td>
                 <td><?php echo esc($dong['diaChi'] ?? "—"); ?></td>
                 <td><?php echo esc($dong['soPhongThi'] ?? "—"); ?></td>
-                <td><div class="record-actions"><a class="action-btn" href="<?php echo esc($urlDiem . '#chi-tiet-diem-thi'); ?>">Xem</a>
+                <td><div class="record-actions"><a class="action-btn" href="<?php echo esc($urlDiemThi); ?>" data-open-dialog="<?php echo esc('chi-tiet-' . $dong['maDiemThi']); ?>" aria-haspopup="dialog">Xem</a>
                     <a class="action-btn" href="<?php echo esc($urlDiem . '&mode=edit'); ?>" aria-haspopup="dialog">Sửa</a></div></td>
             </tr>
         <?php } ?>
@@ -228,51 +273,16 @@ $soPhong = $posted['rooms'] ?? ($diemThiChiTiet['soPhongThi'] ?? 1);
                 <td><?php echo esc($dong['maPhongThi'] ?? "—"); ?></td>
                 <td><?php echo esc($dong['tenPhongThi'] ?? "—"); ?></td>
                 <td><?php echo esc($dong['maDiemThi'] ?? "—"); ?></td>
-                <td>
-                    <form method="POST" class="inline">
-                        <?php token(); ?>
-                        <input type="hidden" name="act" value="capacity">
-                        <input type="hidden" name="id" value="<?php echo esc($dong['maPhongThi']); ?>">
-                        <input type="number" name="capacity" value="<?php echo esc($dong['sucChua']); ?>" min="1" max="24" step="1" required aria-label="Sức chứa phòng <?php echo esc($dong['tenPhongThi']); ?>">
-                        <button type="submit" name="save" value="1">Lưu</button>
-                    </form>
-                </td>
+                <td>24 thí sinh</td>
             </tr>
         <?php } ?>
     </table>
 </div>
 
-<?php if ($ky !== '') {
-    $hosoDuThi = $p->getHoSoDuThi($ky)->fetch_all(MYSQLI_ASSOC);
-    $monThi = $p->getMonThi($ky)->fetch_all(MYSQLI_ASSOC);
-    $phongThi = $p->getPhongThi($ky)->fetch_all(MYSQLI_ASSOC);
-?>
-<details class="panel portal-disclosure"<?php if (($_POST['act'] ?? '') === 'paper') echo ' open'; ?>>
-    <summary>Lập bài thi và xếp phòng</summary>
-    <?php if (!$hosoDuThi || !$monThi || !$phongThi) {
-        tb('Cần có hồ sơ đăng ký dự thi, lịch thi và phòng thi để lập bài.');
-    } else { ?>
-        <form method="post" class="tools">
-            <?php token(); ?><input type="hidden" name="act" value="paper">
-            <label>Hồ sơ dự thi <select name="id" required>
-                <option value="">Chọn hồ sơ</option>
-                <?php foreach ($hosoDuThi as $h) { ?><option value="<?php echo esc($h['maHoSo']); ?>"><?php echo esc(maHoSoHienThi($h['soHoSo']) . ' · ' . $h['hoTen']); ?></option><?php } ?>
-            </select></label>
-            <label>Môn thi <select name="subject" required>
-                <option value="">Chọn môn</option>
-                <?php foreach ($monThi as $m) { ?><option value="<?php echo esc($m['maMonThi']); ?>"><?php echo esc($m['tenMonThi']); ?></option><?php } ?>
-            </select></label>
-            <label>Phòng thi <select name="room" required>
-                <option value="">Chọn phòng</option>
-                <?php foreach ($phongThi as $pThi) { ?><option value="<?php echo esc($pThi['maPhongThi']); ?>"><?php echo esc($pThi['tenPhongThi'] . ' · ' . $pThi['maDiemThi']); ?></option><?php } ?>
-            </select></label>
-            <button name="save" value="1">Lập bài thi</button>
-        </form>
-    <?php } ?>
-</details>
-<?php } ?>
-
 <script>
+    <?php if ($importSaved) { ?>
+    window.location.replace(<?php echo json_encode($urlDiemThi); ?>);
+    <?php } ?>
     (function () {
         var openers = document.querySelectorAll('[data-open-dialog="diemThiEntryOptions"]');
         var mode = document.getElementById('diemthiEntryMode');
@@ -282,7 +292,7 @@ $soPhong = $posted['rooms'] ?? ($diemThiChiTiet['soPhongThi'] ?? 1);
         var school = document.getElementById('school-for-exam');
         var address = document.getElementById('exam-school-address');
         var hasKy = <?php echo $ky !== '' ? 'true' : 'false'; ?>;
-        if (!mode || !single || !multiple) return;
+        if (!mode || !single) return;
         for (const trigger of openers) {
             trigger.addEventListener('click', () => {
                 mode.value = trigger.dataset.mode;
@@ -294,8 +304,10 @@ $soPhong = $posted['rooms'] ?? ($diemThiChiTiet['soPhongThi'] ?? 1);
             var isSingle = mode.value === 'single';
             single.hidden = !isSingle;
             single.disabled = !isSingle || !hasKy;
-            multiple.hidden = !isMultiple;
-            multiple.disabled = !isMultiple || !hasKy;
+            if (multiple) {
+                multiple.hidden = !isMultiple;
+                multiple.disabled = !isMultiple || !hasKy;
+            }
             for (var i = 0; i < choices.length; i++) {
                 var selected = choices[i].getAttribute('data-entry-mode') === mode.value;
                 choices[i].setAttribute('aria-pressed', selected ? 'true' : 'false');
