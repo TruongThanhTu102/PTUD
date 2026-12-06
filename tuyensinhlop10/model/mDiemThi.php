@@ -3,7 +3,6 @@ include_once("ketnoi.php");
 // UC13 – Xử lý dữ liệu của chức năng này.
 class clsMDiemThi
 {
-    // Đọc CSV theo mẫu maDiemThi, maTruong, soPhongThi.
     public function readCSV($file)
     {
         if (!isset($file['error'], $file['size'], $file['name'], $file['tmp_name']) ||
@@ -15,9 +14,7 @@ class clsMDiemThi
             throw new Exception('Chỉ nhận file .csv.');
         }
         $f = fopen($file['tmp_name'], 'r');
-        if (!$f) {
-            throw new Exception('Không thể đọc file CSV.');
-        }
+        if (!$f) throw new Exception('Không thể đọc file CSV.');
         try {
             $header = fgetcsv($f, 0, ',', '"', '');
             if ($header) {
@@ -29,12 +26,10 @@ class clsMDiemThi
             }
             $rows = [];
             while (($row = fgetcsv($f, 0, ',', '"', '')) !== false) {
-                $row = array_map(function ($value) {
+                $row = array_map(static function ($value) {
                     return trim((string)$value);
                 }, $row);
-                if (count($row) === 1 && $row[0] === '') {
-                    continue;
-                }
+                if (count($row) === 1 && $row[0] === '') continue;
                 if (count($row) !== 3) {
                     throw new Exception('Dòng ' . (count($rows) + 2) . ' phải có đúng 3 cột.');
                 }
@@ -42,20 +37,15 @@ class clsMDiemThi
                     throw new Exception('Dòng ' . (count($rows) + 2) . ' không được để trống dữ liệu.');
                 }
                 $rows[] = $row;
-                if (count($rows) > 1000) {
-                    throw new Exception('File vượt quá 1000 dòng dữ liệu.');
-                }
+                if (count($rows) > 1000) throw new Exception('File vượt quá 1000 dòng dữ liệu.');
             }
-            if (!$rows) {
-                throw new Exception('File không có dữ liệu.');
-            }
+            if (!$rows) throw new Exception('File không có dữ liệu.');
             return $rows;
         } finally {
             fclose($f);
         }
     }
 
-    // Kiểm tra trước hoặc lưu các dòng hợp lệ trong một giao dịch.
     public function processCSV($ky, $rows, $preview = true)
     {
         if (!is_array($rows) || !$rows || count($rows) > 1000) {
@@ -133,60 +123,6 @@ class clsMDiemThi
                 case 'diemthi':
                     $kyRow = $c->query("SELECT trangThaiCongBoDiem FROM KyTuyenSinh WHERE maKyTuyenSinh=$k FOR UPDATE")->fetch_assoc();
                     if (!$kyRow) throw new Exception('Chọn kỳ tuyển sinh hợp lệ.');
-                    if ($act === 'capacity') {
-                        $capacity = filter_var($data['capacity'] ?? null, FILTER_VALIDATE_INT);
-                        if ($capacity === false || $capacity < 1 || $capacity > 24) {
-                            throw new Exception('Sức chứa mỗi phòng phải từ 1 đến 24 thí sinh.');
-                        }
-                        $room = $c->query("SELECT soLuongThiSinh FROM PhongThi WHERE maPhongThi=$id AND maKyTuyenSinh=$k FOR UPDATE")->fetch_assoc();
-                        if (!$room) {
-                            throw new Exception('Phòng thi không hợp lệ.');
-                        }
-                        if ($capacity < (int)$room['soLuongThiSinh']) {
-                            throw new Exception('Sức chứa không được nhỏ hơn số thí sinh đã xếp vào phòng.');
-                        }
-                        $c->query("UPDATE PhongThi SET sucChua=$capacity WHERE maPhongThi=$id AND maKyTuyenSinh=$k");
-                        break;
-                    }
-                    if ($act === 'paper') {
-                        if ($kyRow['trangThaiCongBoDiem']) throw new Exception('Kỳ đã công bố điểm thi.');
-                        $h = $c->query("SELECT maHoSo,maPhongThi,soHoSo FROM HoSoTuyenSinh
-                       WHERE maHoSo=$id AND maKyTuyenSinh=$k AND trangThaiDuThi='Dự thi' AND trangThai<>'Đã hủy' FOR UPDATE")->fetch_assoc();
-                        if (!$h) {
-                            throw new Exception('Hồ sơ không dự thi.');
-                        }
-                        $subject = $v['subject'] ?? "''";
-                        $roomId = $v['room'] ?? "''";
-                        $l = $c->query("SELECT ngayThi FROM LichThi WHERE maKyTuyenSinh=$k AND maMonThi=$subject")->fetch_assoc();
-                        if (!$l) {
-                            throw new Exception('Chưa có lịch thi.');
-                        }
-                        $room = $c->query("SELECT p.maPhongThi,p.sucChua FROM PhongThi p JOIN DiemThi d USING(maDiemThi)
-                            WHERE p.maPhongThi=$roomId AND p.maKyTuyenSinh=$k AND p.trangThai='Hoạt động' AND d.trangThai='Hoạt động' FOR UPDATE")->fetch_assoc();
-                        if (!$room) throw new Exception('Chọn phòng thi đang hoạt động trong kỳ.');
-                        if ($h['maPhongThi'] && $h['maPhongThi'] !== $room['maPhongThi']) {
-                            throw new Exception('Hồ sơ đã được xếp ở phòng thi khác.');
-                        }
-                        if ($c->query("SELECT maBaiThi FROM BaiThi WHERE maHoSo=$id AND maMonThi=$subject")->num_rows) {
-                            throw new Exception('Hồ sơ đã có bài thi của môn này.');
-                        }
-                        if (!$h['maPhongThi']) {
-                            $roster = $c->query("SELECT COUNT(*) AS soLuong FROM HoSoTuyenSinh WHERE maPhongThi=$roomId AND trangThai<>'Đã hủy'")->fetch_assoc();
-                            if ((int)$roster['soLuong'] >= (int)$room['sucChua']) throw new Exception('Phòng thi đã đủ sức chứa.');
-                            $sbd = q($c, str_pad((string)$h['soHoSo'], 6, '0', STR_PAD_LEFT));
-                            $c->query("UPDATE HoSoTuyenSinh SET maPhongThi=$roomId,soBaoDanh=COALESCE(soBaoDanh,$sbd) WHERE maHoSo=$id");
-                            $c->query("UPDATE PhongThi SET soLuongThiSinh=" . ((int)$roster['soLuong'] + 1) . " WHERE maPhongThi=$roomId");
-                        }
-                        $date = q($c, $l['ngayThi']);
-                        $b = q($c, maMoi('BT'));
-                        $c->query("INSERT INTO BaiThi(maBaiThi,maHoSo,maKyTuyenSinh,maMonThi,maPhongThi,ngayThi)
-                            VALUES($b,$id,$k,$subject,$roomId,$date)");
-                        $c->query("INSERT INTO PhamViCham(maPhanCong,maBaiThi)
-                            SELECT p.maPhanCong,$b FROM PhanCong p JOIN HoiDong h USING(maHoiDong)
-                            WHERE p.maKyTuyenSinh=$k AND p.maMonThi=$subject AND p.maPhongThi=$roomId
-                              AND p.trangThai<>'Đã hủy' AND h.loaiHoiDong='Chấm thi' AND h.trangThai='Đang hoạt động'");
-                        break;
-                    }
                     if (!in_array($act, ['save', 'create', 'update'], true) ||
                         !is_string($data['id'] ?? null) || !preg_match('/^DT[A-Za-z0-9_-]{1,18}$/Di', trim($data['id']))) {
                         throw new Exception('Mã điểm thi phải bắt đầu bằng DT và có tối đa 20 ký tự.');
@@ -313,35 +249,6 @@ class clsMDiemThi
         $sql = "SELECT *
                 FROM TruongTHPT
                 WHERE trangThai='Hoạt động'";
-        $re = $con->query($sql);
-        $p->dongketnoi($con);
-        return $re;
-    }
-    // Lấy thông tin môn thi từ database.
-    public function selectMonThi($maKy)
-    {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
-        $k = q($con, $maKy);
-        $sql = "SELECT m.*
-                FROM MonThi m
-                JOIN LichThi l USING(maMonThi)
-                WHERE l.maKyTuyenSinh=$k
-                ORDER BY m.tenMonThi";
-        $re = $con->query($sql);
-        $p->dongketnoi($con);
-        return $re;
-    }
-    // Truy vấn danh sách hoặc thông tin cần hiển thị.
-    public function selectHoSoDuThi($maKy)
-    {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
-        $k = q($con, $maKy);
-        $sql = "SELECT h.maHoSo,h.soHoSo,t.hoTen
-                FROM HoSoTuyenSinh h
-                JOIN ThiSinh t USING(maThiSinh)
-                WHERE h.maKyTuyenSinh=$k AND h.trangThaiDuThi='Dự thi' AND h.trangThai<>'Đã hủy'";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

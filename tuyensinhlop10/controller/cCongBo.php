@@ -27,12 +27,6 @@ class clsCCongBo
         return $p->selectNguyenVong($maKy);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getTruong($maKy)
-    {
-        $p = new clsMCongBo();
-        return $p->selectTruong($maKy);
-    }
-    // Gọi phương thức Model tương ứng và trả kết quả về View.
     public function getKetQua($maKy)
     {
         $p = new clsMCongBo();

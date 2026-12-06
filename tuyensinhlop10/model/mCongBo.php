@@ -48,8 +48,8 @@ class clsMCongBo
                     if ($row['trangThaiCongBoKetQua']) {
                         throw new Exception('Đã công bố kết quả.');
                     }
-                    // Chỉ cho phép cập nhật thủ công kết quả, điểm chuẩn hoặc trạng thái kiểm tra khi đủ điều kiện.
-                    if (in_array($act, ['result', 'cutoff', 'check'], true)) {
+                    // Chỉ cho phép cập nhật thủ công kết quả hoặc trạng thái kiểm tra khi đủ điều kiện.
+                    if (in_array($act, ['result', 'check'], true)) {
                         if (!$row['trangThaiCongBoDiem'] || strtotime($row['ngayBatDauXetTuyen']) > time()) {
                             throw new Exception('Chưa đến giai đoạn xét tuyển hoặc điểm chưa công bố.');
                         }
@@ -71,18 +71,6 @@ class clsMCongBo
                             throw new Exception('Hồ sơ đã có nguyện vọng trúng tuyển.');
                         }
                         $c->query("INSERT INTO KetQuaXetTuyen(maKetQua,maNguyenVong,maHoSo,tongDiem,ketQua) VALUES($new,$id,$hs,{$v['score']},{$v['result']}) ON DUPLICATE KEY UPDATE tongDiem=VALUES(tongDiem),ketQua=VALUES(ketQua),daKiemTra=0");
-                        break;
-                    }
-                    if ($act === 'cutoff') {
-                        if (!is_numeric($data['score'] ?? null) || $data['score'] < 0 || $data['score'] > 999.99 ||
-                            !in_array($data['rank'] ?? null, ['1', '2', '3'], true)) {
-                            throw new Exception('Điểm chuẩn không hợp lệ.');
-                        }
-                        if (!$c->query("SELECT maTruong FROM ChiTieuTuyenSinh WHERE maKyTuyenSinh=$k
-                            AND maTruong=$id AND trangThai='Đang áp dụng'")->num_rows) {
-                            throw new Exception('Trường chưa có chỉ tiêu trong kỳ tuyển sinh.');
-                        }
-                        $c->query("INSERT INTO DiemChuan VALUES($k,$id,{$v['rank']},{$v['score']}) ON DUPLICATE KEY UPDATE diemChuan=VALUES(diemChuan)");
                         break;
                     }
                     if ($act === 'check') {
@@ -297,26 +285,6 @@ class clsMCongBo
                 JOIN HoSoTuyenSinh h ON h.maHoSo=n.maHoSo
                 JOIN TruongTHPT t ON t.maTruong=n.maTruong
                 WHERE n.maKyTuyenSinh=$k";
-        $re = $con->query($sql);
-        $p->dongketnoi($con);
-        return $re;
-    }
-    // Truy vấn danh sách hoặc thông tin cần hiển thị.
-    public function selectTruong($maKy)
-    {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
-        $k = q($con, $maKy);
-        $sql = "SELECT t.maTruong,t.tenTruong,
-                       MAX(CASE WHEN d.thuTuNguyenVong=1 THEN d.diemChuan END) AS nv1,
-                       MAX(CASE WHEN d.thuTuNguyenVong=2 THEN d.diemChuan END) AS nv2,
-                       MAX(CASE WHEN d.thuTuNguyenVong=3 THEN d.diemChuan END) AS nv3
-                FROM TruongTHPT t
-                JOIN ChiTieuTuyenSinh c USING(maTruong)
-                LEFT JOIN DiemChuan d ON d.maKyTuyenSinh=c.maKyTuyenSinh AND d.maTruong=t.maTruong
-                WHERE c.maKyTuyenSinh=$k AND c.trangThai='Đang áp dụng'
-                GROUP BY t.maTruong,t.tenTruong
-                ORDER BY t.tenTruong";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;
