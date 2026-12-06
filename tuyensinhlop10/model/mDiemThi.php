@@ -134,36 +134,6 @@ class clsMDiemThi
             $act = $data['act'] ?? 'save';
             switch ($page) {
                 case 'diemthi':
-                    if ($act === 'capacity') {
-                        $capacity = filter_var($data['capacity'] ?? null, FILTER_VALIDATE_INT);
-                        if ($capacity === false || $capacity < 1 || $capacity > 24) {
-                            throw new Exception('Sức chứa mỗi phòng phải từ 1 đến 24 thí sinh.');
-                        }
-                        $room = $c->query("SELECT soLuongThiSinh FROM PhongThi WHERE maPhongThi=$id AND maKyTuyenSinh=$k FOR UPDATE")->fetch_assoc();
-                        if (!$room) {
-                            throw new Exception('Phòng thi không hợp lệ.');
-                        }
-                        if ($capacity < (int)$room['soLuongThiSinh']) {
-                            throw new Exception('Sức chứa không được nhỏ hơn số thí sinh đã xếp vào phòng.');
-                        }
-                        $c->query("UPDATE PhongThi SET sucChua=$capacity WHERE maPhongThi=$id AND maKyTuyenSinh=$k");
-                        break;
-                    }
-                    if ($act === 'paper') {
-                        $h = $c->query("SELECT maHoSo FROM HoSoTuyenSinh
-                       WHERE maHoSo=$id AND maKyTuyenSinh=$k AND trangThaiDuThi='Dự thi' AND trangThai<>'Đã hủy'")->fetch_assoc();
-                        if (!$h) {
-                            throw new Exception('Hồ sơ không dự thi.');
-                        }
-                        $l = $c->query("SELECT ngayThi FROM LichThi WHERE maKyTuyenSinh=$k AND maMonThi={$v['subject']}")->fetch_assoc();
-                        if (!$l) {
-                            throw new Exception('Chưa có lịch thi.');
-                        }
-                        $date = q($c, $l['ngayThi']);
-                        $b = q($c, maMoi('BT'));
-                        $c->query("INSERT INTO BaiThi(maBaiThi,maHoSo,maKyTuyenSinh,maMonThi,maPhongThi,ngayThi) VALUES($b,$id,$k,{$v['subject']},{$v['room']},$date)");
-                        break;
-                    }
                     $school = $data['school'] ?? null;
                     if (!is_string($school) || trim($school) === '') {
                         throw new Exception('Vui lòng chọn trường THPT.');
@@ -284,35 +254,6 @@ class clsMDiemThi
         $sql = "SELECT *
                 FROM TruongTHPT
                 WHERE trangThai='Hoạt động'";
-        $re = $con->query($sql);
-        $p->dongketnoi($con);
-        return $re;
-    }
-    // Lấy thông tin môn thi từ database.
-    public function selectMonThi($maKy)
-    {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
-        $k = q($con, $maKy);
-        $sql = "SELECT m.*
-                FROM MonThi m
-                JOIN LichThi l USING(maMonThi)
-                WHERE l.maKyTuyenSinh=$k
-                ORDER BY m.tenMonThi";
-        $re = $con->query($sql);
-        $p->dongketnoi($con);
-        return $re;
-    }
-    // Truy vấn danh sách hoặc thông tin cần hiển thị.
-    public function selectHoSoDuThi($maKy)
-    {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
-        $k = q($con, $maKy);
-        $sql = "SELECT h.maHoSo,h.soHoSo,t.hoTen
-                FROM HoSoTuyenSinh h
-                JOIN ThiSinh t USING(maThiSinh)
-                WHERE h.maKyTuyenSinh=$k AND h.trangThaiDuThi='Dự thi' AND h.trangThai<>'Đã hủy'";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

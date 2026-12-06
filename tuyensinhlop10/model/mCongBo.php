@@ -33,8 +33,8 @@ class clsMCongBo
                     if ($row['trangThaiCongBoKetQua']) {
                         throw new Exception('Đã công bố kết quả.');
                     }
-                    // Chỉ cho phép cập nhật thủ công kết quả, điểm chuẩn hoặc trạng thái kiểm tra khi đủ điều kiện.
-                    if (in_array($act, ['result', 'cutoff', 'check'], true)) {
+                    // Chỉ cho phép cập nhật thủ công kết quả hoặc trạng thái kiểm tra khi đủ điều kiện.
+                    if (in_array($act, ['result', 'check'], true)) {
                         if (!$row['trangThaiCongBoDiem'] || strtotime($row['ngayBatDauXetTuyen']) > time()) {
                             throw new Exception('Chưa đến giai đoạn xét tuyển hoặc điểm chưa công bố.');
                         }
@@ -56,13 +56,6 @@ class clsMCongBo
                             throw new Exception('Hồ sơ đã có nguyện vọng trúng tuyển.');
                         }
                         $c->query("INSERT INTO KetQuaXetTuyen(maKetQua,maNguyenVong,maHoSo,tongDiem,ketQua) VALUES($new,$id,$hs,{$v['score']},{$v['result']}) ON DUPLICATE KEY UPDATE tongDiem=VALUES(tongDiem),ketQua=VALUES(ketQua),daKiemTra=0");
-                        break;
-                    }
-                    if ($act === 'cutoff') {
-                        if (!is_numeric($data['score']) || $data['score'] < 0 || !in_array($data['rank'], ['1', '2', '3'], true)) {
-                            throw new Exception('Điểm chuẩn không hợp lệ.');
-                        }
-                        $c->query("INSERT INTO DiemChuan VALUES($k,$id,{$v['rank']},{$v['score']}) ON DUPLICATE KEY UPDATE diemChuan=VALUES(diemChuan)");
                         break;
                     }
                     if ($act === 'check') {
