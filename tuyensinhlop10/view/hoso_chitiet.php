@@ -1,8 +1,5 @@
 <?php
-if (!defined('APP_ENTRY')) {
-    exit;
-}
-// Màn hình nhận dữ liệu từ xemhoso.php và chỉ hiển thị biểu mẫu.
+// UC03: hiển thị chi tiết hoặc biểu mẫu sửa theo chế độ do xemhoso.php truyền vào.
 function hienThiChiTietHoSo($hoSo, $urlHoSo, $urlDanhSach, $choPhepSua, $duLieuSua, $danhSachTruong)
 {
     if (!$hoSo) {
@@ -10,13 +7,14 @@ function hienThiChiTietHoSo($hoSo, $urlHoSo, $urlDanhSach, $choPhepSua, $duLieuS
         return;
     }
 
+    // DEMO UC03 — Một biểu mẫu dùng cho cả Xem và Sửa. $choPhepSua quyết định chế độ.
     $chiXem = !$choPhepSua;
     // Giữ lại dữ liệu đã nhập khi cập nhật thất bại.
     $duLieuHienThi = $hoSo;
     foreach ($duLieuSua as $truong => $giaTri) {
         $duLieuHienThi[$truong] = $giaTri;
     }
-    ?>
+?>
     <div class="page-title">
         <h1><?php echo $chiXem ? 'Chi tiết hồ sơ tuyển sinh' : 'Cập nhật hồ sơ tuyển sinh'; ?></h1>
     </div>
@@ -30,11 +28,14 @@ function hienThiChiTietHoSo($hoSo, $urlHoSo, $urlDanhSach, $choPhepSua, $duLieuS
         <?php if ($hoSo['trangThai'] === 'Đã hủy') { ?>
             <div class="alert error">
                 <p>
-                    <b>Lý do hủy:</b> <?php echo esc($hoSo['lyDoHuy'] ?? ''); ?></p>
+                    <b>Lý do hủy:</b> <?php echo esc($hoSo['lyDoHuy'] ?? ''); ?>
+                </p>
                 <p>
-                    <b>Người hủy:</b> <?php echo esc($hoSo['nguoiHuy'] ?? ''); ?></p>
+                    <b>Người hủy:</b> <?php echo esc($hoSo['nguoiHuy'] ?? ''); ?>
+                </p>
                 <p>
-                    <b>Thời gian hủy:</b> <?php echo esc($hoSo['ngayHuy'] ?? ''); ?></p>
+                    <b>Thời gian hủy:</b> <?php echo esc($hoSo['ngayHuy'] ?? ''); ?>
+                </p>
             </div>
         <?php } ?>
         <form method="post">
@@ -59,9 +60,9 @@ function hienThiChiTietHoSo($hoSo, $urlHoSo, $urlDanhSach, $choPhepSua, $duLieuS
                         <option value="2" <?php if ((string)$duLieuHienThi['gioiTinh'] === '2') echo 'selected'; ?>>Khác</option>
                     </select>
                 </label>
-                <!-- CCCD không có name nên không gửi lên server, Model cũng không cập nhật CCCD. -->
-                <label>CCCD (chỉ xem)
-                    <input disabled value="<?php echo esc($hoSo['CCCD']); ?>">
+                <label>CCCD
+                    <input name="CCCD" inputmode="numeric" pattern="[0-9]{12}" maxlength="12"
+                        title="CCCD phải gồm 12 chữ số" value="<?php echo esc($duLieuHienThi['CCCD']); ?>">
                 </label>
                 <label>Trường THCS
                     <?php if ($chiXem) { ?>
@@ -73,7 +74,7 @@ function hienThiChiTietHoSo($hoSo, $urlHoSo, $urlDanhSach, $choPhepSua, $duLieuS
                                 if ($truong['trangThai'] !== 'Hoạt động' && $truong['maTruong'] !== $hoSo['maTruong']) {
                                     continue;
                                 }
-                                ?>
+                            ?>
                                 <option value="<?php echo esc($truong['maTruong']); ?>" <?php if ($truong['maTruong'] === $duLieuHienThi['maTruong']) echo 'selected'; ?>><?php echo esc($truong['tenTruong']); ?></option>
                             <?php } ?>
                         </select>
@@ -99,6 +100,9 @@ function hienThiChiTietHoSo($hoSo, $urlHoSo, $urlDanhSach, $choPhepSua, $duLieuS
                 <?php } ?>
             </fieldset>
         </form>
+        <?php if ($chiXem) { ?>
+            <a class="btn secondary" href="<?php echo esc($urlDanhSach); ?>">Quay lại danh sách hồ sơ</a>
+        <?php } ?>
     </section>
-    <?php
+<?php
 }

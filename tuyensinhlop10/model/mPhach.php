@@ -19,22 +19,25 @@ class clsMPhach
             $act = $data['act'] ?? 'save';
             switch ($page) {
                 case 'phach':
-                    if (!isset($v['subject'])) throw new Exception('Chọn môn thi.');
+                    $maMon = is_string($data['subject'] ?? null) ? trim($data['subject']) : '';
+                    if ($maMon === '' || !isset($v['subject'])) throw new Exception('Chọn môn thi.');
                     $subject = $v['subject'];
                     $ids = array_column($this->baiCanTaoPhach($c, $k, $subject, true), 'maBaiThi');
                     if (!$ids) {
                         throw new Exception('Không có bài cần tạo phách.');
                     }
-                    $draft = $data['draft'] ?? $this->sinhPhach($c, $k, $subject, $ids);
+                    $tienTo = $this->tienToPhach($c, $k, $maMon);
+                    $draft = $data['draft'] ?? $this->sinhPhach($c, $k, $subject, $ids, $maMon);
                     if (array_keys($draft) !== $ids) {
                         throw new Exception('Danh sách bài thi đã thay đổi. Vui lòng tạo lại bản xem trước.');
                     }
                     $daSuDung = $this->phachDaDung($c, $k, $subject);
+                    $pattern = '/^' . preg_quote($tienTo, '/') . '[0-9]{3,}$/D';
                     foreach ($draft as $maBai => $soPhach) {
-                        if (!is_string($soPhach) || !preg_match('/^P[0-9A-F]{16}$/D', $soPhach) || isset($daSuDung[$soPhach])) {
-                            throw new Exception('Số phách đã được sử dụng. Vui lòng tạo lại bản xem trước.');
+                        if (!is_string($soPhach) || strlen($soPhach) > 20 || !preg_match($pattern, $soPhach) || isset($daSuDung[strtoupper($soPhach)])) {
+                            throw new Exception('Số phách không đúng định dạng hoặc đã được sử dụng. Vui lòng tạo lại bản xem trước.');
                         }
-                        $daSuDung[$soPhach] = true;
+                        $daSuDung[strtoupper($soPhach)] = true;
                         $id = q($c, $maBai);
                         $ph = q($c, $soPhach);
                         $c->query("UPDATE BaiThi SET maPhach=$ph WHERE maBaiThi=$id");
@@ -73,16 +76,50 @@ class clsMPhach
         return array_fill_keys(array_map('strtoupper', array_column($rows->fetch_all(MYSQLI_ASSOC), 'maPhach')), true);
     }
 
-    private function sinhPhach($c, $ky, $mon, array $ids): array
+    private function tienToPhach($c, string $kySql, string $maMon): string
     {
+        $row = $c->query("SELECT namTuyenSinh FROM KyTuyenSinh WHERE maKyTuyenSinh=$kySql")->fetch_assoc();
+        if ($row && isset($row['namTuyenSinh'])) {
+            $nam2 = sprintf('%02d', ((int)$row['namTuyenSinh']) % 100);
+        } elseif (preg_match('/(\d{2})$/', trim($kySql, "'"), $m)) {
+            $nam2 = $m[1];
+        } else {
+            $nam2 = date('y');
+        }
+        $monCode = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', trim($maMon)));
+        return 'P' . $nam2 . $monCode;
+    }
+
+    private function sinhPhach($c, $ky, $mon, array $ids, string $maMon): array
+    {
+        $tienTo = $this->tienToPhach($c, $ky, $maMon);
         $used = $this->phachDaDung($c, $ky, $mon);
-        $draft = [];
-        foreach ($ids as $id) {
-            do {
-                $phach = maMoi('P');
-            } while (isset($used[$phach]));
+        $maxSo = 0;
+        $prefixPattern = '/^' . preg_quote($tienTo, '/') . '([0-9]+)$/';
+        foreach (array_keys($used) as $existing) {
+            if (preg_match($prefixPattern, (string)$existing, $m)) {
+                $maxSo = max($maxSo, (int)$m[1]);
+            }
+        }
+        $pool = [];
+        $so = $maxSo + 1;
+        $total = count($ids);
+        while (count($pool) < $total) {
+            $phach = $tienTo . str_pad((string)$so, 3, '0', STR_PAD_LEFT);
+            $so++;
+            if (isset($used[$phach])) {
+                continue;
+            }
             $used[$phach] = true;
-            $draft[$id] = $phach;
+            $pool[] = $phach;
+        }
+        for ($i = $total - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            [$pool[$i], $pool[$j]] = [$pool[$j], $pool[$i]];
+        }
+        $draft = [];
+        foreach (array_values($ids) as $idx => $id) {
+            $draft[$id] = $pool[$idx];
         }
         return $draft;
     }
@@ -93,7 +130,7 @@ class clsMPhach
         try {
             $ky = q($con, $maKy);
             $mon = q($con, $maMon);
-            return $this->sinhPhach($con, $ky, $mon, array_column($this->baiCanTaoPhach($con, $ky, $mon), 'maBaiThi'));
+            return $this->sinhPhach($con, $ky, $mon, array_column($this->baiCanTaoPhach($con, $ky, $mon), 'maBaiThi'), (string)$maMon);
         } finally {
             $con->close();
         }

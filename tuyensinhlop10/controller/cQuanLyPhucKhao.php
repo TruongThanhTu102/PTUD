@@ -1,5 +1,6 @@
 <?php
 include_once("model/mQuanLyPhucKhao.php");
+// UC23: chuyển yêu cầu lọc đơn, tiếp nhận và phân công từ View sang Model.
 class clsCQLPK
 {
     // Gọi phương thức Model tương ứng và trả kết quả về View.
@@ -27,6 +28,11 @@ class clsCQLPK
         return $p->selectDaPC($ns, $ky, $id);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
+    public function tiepNhan($ns, $ky, $id)
+    {
+        $p = new clsMQLPK();
+        return $p->mupdate($ns, $ky, $id, null, null, null, 'receive');
+    }
     public function update($ns, $ky, $id, $a = null, $b = null)
     {
         $p = new clsMQLPK();

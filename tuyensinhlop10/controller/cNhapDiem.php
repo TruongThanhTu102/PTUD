@@ -13,6 +13,10 @@ class clsCNhapDiem
         $p = new clsMNhapDiem();
         return $p->selectMonThi($maKy, $maNhanSu);
     }
+    public function getKy($maNhanSu)
+    {
+        return (new clsMNhapDiem())->selectKy($maNhanSu);
+    }
     public function getPhongThi($maKy, $maNhanSu, $maMonThi)
     {
         $p = new clsMNhapDiem();

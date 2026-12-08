@@ -4,7 +4,7 @@
 function docXlsxTheoMau($file, $cot, $giuSoDong = false, array $cotThayThe = [])
 {
     if (!class_exists('ZipArchive') || !function_exists('simplexml_load_string')) {
-        throw new Exception('Máy chủ chưa bật PHP zip và simplexml. Vui lòng bật trong php.ini hoặc dùng CSV.');
+        throw new Exception('Máy chủ chưa bật PHP zip và simplexml. Vui lòng bật trong php.ini để đọc file Excel.');
     }
     $zip = new ZipArchive();
     if ($zip->open($file['tmp_name']) !== true) {

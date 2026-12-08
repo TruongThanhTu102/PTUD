@@ -49,7 +49,8 @@ class clsMKyTuyenSinh
                     $tenNamHoc = nhanNamHoc(['namTuyenSinh' => $year]);
                     $ten = q($c, $tenNamHoc);
                     $nh = q($c, $year . '-' . ($year + 1));
-                    $state = q($c, date('Y-m-d') < $data['ngayBatDau'] ? 'Chưa diễn ra' : (date('Y-m-d') > $data['ngayKetThuc'] ? 'Đã kết thúc' : 'Đang diễn ra'));
+                    $homNay = DongHoHeThong::hienTai()->format('Y-m-d');
+                    $state = q($c, $homNay < $data['ngayBatDau'] ? 'Chưa diễn ra' : ($homNay > $data['ngayKetThuc'] ? 'Đã kết thúc' : 'Đang diễn ra'));
                     $values = [];
                     $updates = [];
                     foreach ($fields as $f) {
@@ -58,12 +59,27 @@ class clsMKyTuyenSinh
                     }
                     $kyCu = null;
                     if ($ma !== '') {
-                        $kyCu = $c->query("SELECT namTuyenSinh,trangThaiCongBoKetQua FROM KyTuyenSinh WHERE maKyTuyenSinh=$id FOR UPDATE")->fetch_assoc();
+                        $kyCu = $c->query("SELECT namTuyenSinh,trangThaiCongBoDiem,trangThaiCongBoKetQua
+                            FROM KyTuyenSinh WHERE maKyTuyenSinh=$id FOR UPDATE")->fetch_assoc();
                         if (!$kyCu) throw new Exception('Kỳ tuyển sinh không tồn tại.');
                         if ((int)$kyCu['namTuyenSinh'] !== $year) throw new Exception('Năm tuyển sinh đã được xác định khi tạo kỳ.');
                     }
                     if ($kyCu && $kyCu['trangThaiCongBoKetQua']) {
                         throw new Exception('Kỳ đã công bố kết quả.');
+                    }
+                    // Mốc dự kiến lưu riêng. Chỉ UC14 mới ghi thời gian công bố thực tế.
+                    foreach (['duKienCongBoDiem', 'duKienCongBoKetQua'] as $f) {
+                        if (!array_key_exists($f, $data) || ($f === 'duKienCongBoDiem' && !empty($kyCu['trangThaiCongBoDiem']))) {
+                            continue;
+                        }
+                        $moc = $data[$f];
+                        if (!is_string($moc) || ($moc !== '' && !$this->mocHopLe($moc, false))) {
+                            throw new Exception('Thời gian dự kiến công bố không hợp lệ.');
+                        }
+                        $giaTri = $moc === '' ? 'NULL' : q($c, str_replace('T', ' ', $moc));
+                        $fields[] = $f;
+                        $values[] = $giaTri;
+                        $updates[] = "$f=$giaTri";
                     }
                     if ($kyCu && $c->query("SELECT 1 FROM LichThi WHERE maKyTuyenSinh=$id
                         AND (ngayThi<{$v['ngayBatDauThi']} OR DATE(DATE_ADD(TIMESTAMP(ngayThi,gioBatDau),
@@ -177,7 +193,8 @@ class clsMKyTuyenSinh
     {
         $p = new clsKetNoi();
         $con = $p->moketnoi();
-        $sql = 'SELECT maKyTuyenSinh,namTuyenSinh,namHoc,trangThai FROM KyTuyenSinh ORDER BY namTuyenSinh DESC';
+        $trangThai = trangThaiKySQL($con, 'k');
+        $sql = "SELECT maKyTuyenSinh,namTuyenSinh,namHoc,$trangThai AS trangThai FROM KyTuyenSinh k ORDER BY namTuyenSinh DESC";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

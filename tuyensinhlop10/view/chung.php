@@ -3,17 +3,27 @@
  if (!defined('APP_ENTRY')) exit;
 $ky = '';
 if (!in_array($page, ['nguoidung', 'nhansu', 'hoso_ts'])) {
-    $ds = dsKy($role === 'TS' ? ($_SESSION['maThiSinh'] ?? '') : null);
-    $ky = chonKy($ds, uuTienDangDienRa: $page === "nhapdiem");
+    if ($page === 'nhapdiem') {
+        $ds = $p->getKy($_SESSION['maNhanSu'] ?? '');
+        $tuChonKy = !isset($_GET['ky']) && !isset($_POST['save']);
+        $ky = chonKy($ds, $tuChonKy, $tuChonKy);
+    } else {
+        $ds = dsKy($role === 'TS' ? ($_SESSION['maThiSinh'] ?? '') : null);
+        $ky = chonKy($ds);
+    }
 }
 function editlink($page, $id, $ky = '')
 {
     return '?page=' . urlencode($page) . '&ky=' . urlencode($ky) . '&edit=' . urlencode($id);
 }
-?><h1><?php echo esc($menu[$page][1]); ?></h1><?php if (isset($ds) && ($page !== 'tracuu' || $ky !== '')) kyChon($page, $ky, $ds);
+?><h1><?php echo esc($menu[$page][1]); ?></h1><?php
+if (isset($ds) && $page !== 'nhapdiem' && ($page !== 'tracuu' || $ky !== '')) kyChon($page, $ky, $ds);
 if (isset($_POST['save']) && !in_array($page, ['tracuu', 'thongke'], true)) {
     try {
         kiemTraPost();
+        if ($page === 'nhapdiem' && $ky === '') {
+            throw new Exception('Vui lòng chọn kỳ tuyển sinh thuộc phạm vi được phân công.');
+        }
         $p->save($page, $_POST, $ky);
         tb($page === 'nhapdiem' ? 'Nhập điểm thành công' : 'Đã lưu thao tác thành công.');
     } catch (Throwable $e) {

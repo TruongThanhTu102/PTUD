@@ -1,5 +1,6 @@
 <?php
 include_once("model/mChiTieu.php");
+// UC12: chuyển yêu cầu xem và lưu chỉ tiêu từ View sang mChiTieu.php.
 class clsCCT
 {
     // Gọi phương thức Model tương ứng và trả kết quả về View.

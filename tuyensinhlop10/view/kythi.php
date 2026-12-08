@@ -13,7 +13,7 @@ $urlKyDanhSach = '?page=kythi' . ($ky === '' ? '' : '&ky=' . urlencode($ky));
 $xemKy = $ky !== '' && ($_GET['ky'] ?? '') === $ky;
 $r = !$themKy && $xemKy ? ($p->getID($ky)->fetch_assoc() ?: []) : [];
 $cacKy = $p->getAllKy()->fetch_all(MYSQLI_ASSOC);
-$namDeXuat = $cacKy ? (int)$cacKy[0]['namTuyenSinh'] + 1 : (int)date('Y');
+$namDeXuat = $cacKy ? (int)$cacKy[0]['namTuyenSinh'] + 1 : (int)DongHoHeThong::hienTai()->format('Y');
 $duLieuNhap = $soSaveError !== '' && ($_POST['act'] ?? '') === 'save' ? array_filter($_POST, 'is_string') : [];
 ?>
 <div class="panel tablewrap">
@@ -59,6 +59,15 @@ $duLieuNhap = $soSaveError !== '' && ($_POST['act'] ?? '') === 'save' ? array_fi
 ?>
     <label><?php echo esc($label); ?>
         <input type="<?php echo esc($type); ?>" name="<?php echo esc($f); ?>" value="<?php echo esc(str_replace(' ', 'T', $duLieuNhap[$f] ?? $r[$f] ?? '')); ?>" required>
+    </label>
+<?php
+        }
+        foreach (['duKienCongBoDiem' => 'Dự kiến công bố điểm thi', 'duKienCongBoKetQua' => 'Dự kiến công bố kết quả xét tuyển'] as $f => $label) {
+            $daCongBo = $f === 'duKienCongBoDiem' ? !empty($r['trangThaiCongBoDiem']) : !empty($r['trangThaiCongBoKetQua']);
+?>
+    <label><?php echo esc($label); ?>
+        <input type="datetime-local" name="<?php echo esc($f); ?>"
+            value="<?php echo esc(str_replace(' ', 'T', $duLieuNhap[$f] ?? $r[$f] ?? '')); ?>" <?php if ($daCongBo) echo 'disabled'; ?>>
     </label>
 <?php
         }

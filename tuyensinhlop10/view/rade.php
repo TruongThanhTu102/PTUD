@@ -10,6 +10,38 @@ $councilTypes = [
     'chamthi' => ['Chấm thi', 'Giáo viên', 'Môn chấm', 'Giáo viên chấm thi'],
     'hdpk' => ['Phúc khảo', 'Cán bộ', 'Môn phúc khảo', 'Cán bộ phúc khảo'],
 ];
+$roleOptionsByPage = [
+    'rade' => [
+        'Trưởng tổ ra đề',
+        'Phó trưởng tổ ra đề',
+        'Thành viên tổ ra đề',
+        'Thư ký tổ ra đề',
+        'Phản biện đề thi',
+        'Cán bộ ra đề',
+    ],
+    'coithi' => [
+        'Giám thị 1',
+        'Giám thị 2',
+        'Giám thị hành lang',
+        'Trưởng điểm thi',
+        'Thư ký điểm thi',
+        'Cán bộ coi thi',
+    ],
+    'chamthi' => [
+        'Trưởng môn chấm thi',
+        'Giáo viên chấm thi',
+        'Cán bộ chấm thi',
+        'Thư ký hội đồng chấm',
+    ],
+    'hdpk' => [
+        'Trưởng nhóm phúc khảo',
+        'Cán bộ chấm phúc khảo',
+        'Cán bộ phúc khảo 1',
+        'Cán bộ phúc khảo 2',
+        'Điều phối phúc khảo',
+        'Cán bộ phúc khảo',
+    ],
+];
 [$loai, $staffLabel, $subjectLabel, $defaultRole] = $councilTypes[$page];
 $isGrading = $page === 'chamthi';
 $isInvigilation = $page === 'coithi';
@@ -151,7 +183,6 @@ if ($importEnabled) {
         $teachers = $p->getNhanSu()->fetch_all(MYSQLI_ASSOC);
         usort($teachers, static fn($a, $b) => strnatcasecmp($a['hoTen'], $b['hoTen']));
         $rooms = array_filter($roomsForKy, static fn($room) => $room['trangThai'] === 'Hoạt động');
-        $fixedAssignment = $page === 'rade' && $isEdit;
         $isPosted = !$soSaveSucceeded && in_array($_POST['act'] ?? '', ['assign', 'update'], true);
         $formValue = static function (string $key, ?string $default = '') use ($isPosted): string {
             return $isPosted && is_string($_POST[$key] ?? null) ? $_POST[$key] : ($default ?? '');
@@ -159,6 +190,11 @@ if ($importEnabled) {
         $teacherValue = $formValue('staff', $isEdit ? $selected['maNhanSu'] : '');
         $subjectValue = $formValue('subject', $isEdit ? $selected['maMonThi'] : '');
         $roomValue = $formValue('room', $isEdit ? $selected['maPhongThi'] : '');
+        $roleValue = $formValue('role', $isEdit ? $selected['vaiTro'] : $defaultRole);
+        $roleOptions = $roleOptionsByPage[$page];
+        if ($roleValue !== '' && !in_array($roleValue, $roleOptions, true)) {
+            array_unshift($roleOptions, $roleValue);
+        }
         ?>
         <?php moHopThoai('phan-cong', $isEdit ? 'Sửa phân công' : 'Thêm phân công', $listUrl); ?>
             <?php if ($soSaveError !== '') tb($soSaveError); ?>
@@ -173,11 +209,9 @@ if ($importEnabled) {
                     <input type="hidden" name="act" value="<?php echo $isEdit ? 'update' : 'assign'; ?>">
                     <?php if ($isEdit) { ?><input type="hidden" name="id" value="<?php echo esc($selected['maPhanCong']); ?>"><?php } ?>
                     <div class="grading-fields">
-                        <?php if ($fixedAssignment) { ?>
-                            <input type="hidden" name="staff" value="<?php echo esc($selected['maNhanSu']); ?>" data-major="<?php echo esc($selected['maChuyenMon'] ?? ''); ?>">
-                            <input type="hidden" name="role" value="<?php echo esc($selected['vaiTro']); ?>">
-                            <label><?php echo esc($staffLabel); ?> <input disabled value="<?php echo esc($selected['hoTen']); ?>"></label>
-                        <?php } else { ?>
+                        <?php if ($isEdit) { ?>
+                            <label>Mã phân công <input disabled value="<?php echo esc($selected['maPhanCong']); ?>"></label>
+                        <?php } ?>
                         <label><?php echo esc($staffLabel); ?>
                             <select name="staff" required>
                                 <option value="">Chọn <?php echo esc($isGrading ? 'giáo viên' : 'cán bộ'); ?></option>
@@ -189,7 +223,6 @@ if ($importEnabled) {
                                 <?php } ?>
                             </select>
                         </label>
-                        <?php } ?>
                         <label><?php echo esc($subjectLabel); ?>
                             <select name="subject" required>
                                 <option value="">Chọn môn</option>
@@ -212,11 +245,14 @@ if ($importEnabled) {
                             </select>
                         </label>
                         <?php } ?>
-                        <?php if (!$fixedAssignment) { ?>
-                            <label>Vai trò
-                                <input name="role" maxlength="100" required value="<?php echo esc($formValue('role', $isEdit ? $selected['vaiTro'] : $defaultRole)); ?>">
-                            </label>
-                        <?php } ?>
+                        <label>Vai trò
+                            <select name="role" required>
+                                <option value="">Chọn vai trò</option>
+                                <?php foreach ($roleOptions as $roleOption) { ?>
+                                    <option value="<?php echo esc($roleOption); ?>"<?php if ($roleValue === $roleOption) echo ' selected'; ?>><?php echo esc($roleOption); ?></option>
+                                <?php } ?>
+                            </select>
+                        </label>
                     </div>
                     <div class="workflow-actions">
                         <button type="submit" name="save" value="1">Lưu phân công</button>

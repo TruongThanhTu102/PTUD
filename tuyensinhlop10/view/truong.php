@@ -1,5 +1,5 @@
 <?php
-// UC11 – Danh mục trường dùng chung. Khả năng tiếp nhận được lưu theo kỳ.
+// UC11 – Quản lý danh mục trường lọc theo kỳ tuyển sinh. Khả năng tiếp nhận được lưu theo kỳ.
 if (!defined('APP_ENTRY')) {
     http_response_code(403);
     exit;
@@ -11,7 +11,7 @@ $ky = chonKy($dsKy);
 $coKy = $dsKy->num_rows > 0;
 $type = ($_GET['type'] ?? 'THPT') === 'THCS' ? 'THCS' : 'THPT';
 $keyword = is_string($_GET['keyword'] ?? null) ? trim($_GET['keyword']) : '';
-$mode = $_GET['mode'] ?? (isset($_GET['edit']) ? 'edit' : 'list');
+$mode = !$coKy ? 'list' : ($_GET['mode'] ?? (isset($_GET['edit']) ? 'edit' : 'list'));
 $id = $_GET['id'] ?? ($_GET['edit'] ?? '');
 $baseUrl = '?page=truong&ky=' . urlencode($ky);
 $msg = '';
@@ -26,9 +26,8 @@ if (isset($_POST['save'])) {
             'create' => 'Đã thêm trường vào danh mục.',
             'update' => 'Cập nhật trường thành công.',
             'delete' => 'Xóa trường thành công.',
-            'capacity' => 'Đã lưu khả năng tiếp nhận.',
         ][$act];
-        if ($act !== 'capacity') $type = trim($_POST['type']);
+        $type = trim($_POST['type']);
         $mode = 'list';
     } catch (Throwable $e) {
         $submitted = array_filter($_POST, 'is_string');
@@ -42,7 +41,7 @@ $tabUrl = $baseUrl . '&type=' . urlencode($type);
 $url = $tabUrl . $searchQuery;
 $record = null;
 if (in_array($mode, ['view', 'edit', 'delete'], true)) {
-    $record = $p->getID(is_string($id) ? $id : '', $type)->fetch_assoc();
+    $record = $p->getID(is_string($id) ? $id : '', $type, $ky)->fetch_assoc();
     if (!$record) {
         $error = 'Không tìm thấy trường trong danh mục đã chọn.';
         $mode = 'list';
@@ -68,7 +67,7 @@ if ($mode === 'import') {
         <input type="hidden" name="type" value="<?php echo esc($type); ?>">
         <?php if ($keyword !== '') { ?><input type="hidden" name="keyword" value="<?php echo esc($keyword); ?>"><?php } ?>
         <label>Kỳ tuyển sinh
-            <select name="ky" <?php if (!$coKy) echo 'disabled'; ?>>
+            <select name="ky" onchange="this.form.requestSubmit()" <?php if (!$coKy) echo 'disabled'; ?>>
                 <?php if (!$coKy) { ?><option value="">Chưa có kỳ tuyển sinh</option><?php } ?>
                 <?php luaChonKy($dsKy, $ky); ?>
             </select>
@@ -101,6 +100,11 @@ if ($mode === 'import') {
                 ] as $label => $value) { ?>
                     <label><?php echo esc($label); ?><input disabled value="<?php echo esc($value); ?>"></label>
                 <?php } ?>
+                <?php if ($type === 'THPT' && $ky !== '' && $mode === 'view') { ?>
+                    <label>Khả năng tiếp nhận theo kỳ
+                        <input disabled value="<?php echo esc($record['sucChua'] ?? 'Chưa thiết lập'); ?>">
+                    </label>
+                <?php } ?>
             </div>
             <?php if ($mode === 'delete') { ?>
                 <form method="post" class="tools">
@@ -124,11 +128,13 @@ if ($mode === 'import') {
             'type' => $type, 'id' => $record['maTruong'] ?? '', 'name' => $record['tenTruong'] ?? '',
             'address' => $record['diaChi'] ?? '', 'phone' => $record['soDienThoai'] ?? '',
             'email' => $record['email'] ?? '', 'status' => $record['trangThai'] ?? 'Hoạt động',
+            'capacity' => $record['sucChua'] ?? '',
         ];
+        $hienSucChua = $fields['type'] === 'THPT' && $fields['status'] === 'Hoạt động';
         ?>
         <?php moHopThoai('thao-tac-truong', $edit ? 'Cập nhật trường' : 'Thêm trường', $url); ?>
         <?php if ($error !== '') tb($error); ?>
-        <form method="post">
+        <form method="post" data-school-form>
             <?php token(); ?>
             <input type="hidden" name="act" value="<?php echo $edit ? 'update' : 'create'; ?>">
             <?php if ($edit) { ?>
@@ -169,6 +175,12 @@ if ($mode === 'import') {
                         <?php } ?>
                     </select>
                 </label>
+                <?php if ($ky !== '') { ?>
+                    <label data-school-capacity <?php if (!$hienSucChua) echo 'hidden'; ?>>Khả năng tiếp nhận theo kỳ
+                        <input type="number" name="capacity" min="1" max="2147483647" step="1"
+                            value="<?php echo esc($fields['capacity']); ?>" <?php if (!$hienSucChua) echo 'disabled'; ?>>
+                    </label>
+                <?php } ?>
             </div>
             <div class="tools">
                 <button type="submit" name="save" value="1"><?php echo $edit ? 'Lưu thay đổi' : 'Thêm trường'; ?></button>
@@ -182,8 +194,13 @@ if ($mode === 'import') {
             <div class="list-head">
                 <h2>Danh sách trường <?php echo esc($type); ?></h2>
                 <div class="school-list-buttons">
-                    <a class="btn secondary" href="<?php echo esc($url . '&mode=add'); ?>" aria-haspopup="dialog">Thêm trường</a>
-                    <a class="btn" href="<?php echo esc($url . '&mode=import'); ?>" aria-haspopup="dialog">Nhập nhanh</a>
+                    <?php if ($coKy) { ?>
+                        <a class="btn secondary" href="<?php echo esc($url . '&mode=add'); ?>" aria-haspopup="dialog">Thêm trường</a>
+                        <a class="btn" href="<?php echo esc($url . '&mode=import'); ?>" aria-haspopup="dialog">Nhập nhanh</a>
+                    <?php } else { ?>
+                        <button type="button" class="secondary" disabled>Thêm trường</button>
+                        <button type="button" disabled>Nhập nhanh</button>
+                    <?php } ?>
                 </div>
             </div>
             <form class="filter" method="get">
@@ -200,7 +217,7 @@ if ($mode === 'import') {
                 <table>
                     <thead><tr><th>Mã trường</th><th>Tên trường</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
                     <tbody>
-                    <?php $rows = $p->getAllTruong($type, $keyword);
+                    <?php $rows = $p->getAllTruong($type, $keyword, $ky);
                     while ($school = $rows->fetch_assoc()) {
                         $schoolUrl = $url . '&id=' . urlencode($school['maTruong']);
                         ?>
@@ -216,30 +233,11 @@ if ($mode === 'import') {
                             </td>
                         </tr>
                     <?php } if ($rows->num_rows === 0) { ?>
-                        <tr><td colspan="4">Không tìm thấy trường phù hợp.</td></tr>
+                        <tr><td colspan="4"><?php echo $coKy ? 'Không tìm thấy trường phù hợp trong kỳ tuyển sinh đã chọn.' : 'Chưa có kỳ tuyển sinh.'; ?></td></tr>
                     <?php } ?>
                     </tbody>
                 </table>
             </div>
         </section>
-        <form class="panel so-form" method="post">
-            <?php token(); ?>
-            <input type="hidden" name="act" value="capacity">
-            <h2>Khả năng tiếp nhận</h2>
-            <?php if ($ky === '') { ?><p class="muted">Chọn kỳ tuyển sinh để lưu khả năng tiếp nhận.</p><?php } ?>
-            <label>Trường THPT
-                <select name="id" required <?php if ($ky === '') echo 'disabled'; ?>>
-                    <option value="">Chọn trường</option>
-                    <?php $schools = $p->getTruongTHPT();
-                    while ($school = $schools->fetch_assoc()) { ?>
-                        <option value="<?php echo esc($school['maTruong']); ?>"><?php echo esc($school['tenTruong'] . ' (' . $school['maTruong'] . ')'); ?></option>
-                    <?php } ?>
-                </select>
-            </label>
-            <label>Khả năng tiếp nhận theo kỳ
-                <input type="number" name="capacity" min="1" step="1" required <?php if ($ky === '') echo 'disabled'; ?>>
-            </label>
-            <button type="submit" name="save" value="1" <?php if ($ky === '') echo 'disabled'; ?>>Lưu</button>
-        </form>
     <?php } ?>
 </div>

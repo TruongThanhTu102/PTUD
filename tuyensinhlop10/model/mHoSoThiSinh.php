@@ -63,11 +63,13 @@ class clsMHoSoThiSinh
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $ts = q($con, $maThiSinh);
-        $sql = "SELECT h.maHoSo,h.soHoSo,k.tenKyTuyenSinh,h.thongTinHocTap,h.doiTuongUuTien,h.khuVucTuyenSinh,h.trangThaiUuTien,h.trangThai
+        $homNay = q($con, DongHoHeThong::hienTai()->format('Y-m-d'));
+        $sql = "SELECT h.maHoSo,h.soHoSo,k.tenKyTuyenSinh,s.tenTruong,h.thongTinHocTap,h.doiTuongUuTien,h.khuVucTuyenSinh,h.trangThaiUuTien,h.trangThai
                 FROM HoSoTuyenSinh h
                 JOIN KyTuyenSinh k USING(maKyTuyenSinh)
+                LEFT JOIN TruongTHCS s ON s.maTruong=h.maTruong
                 WHERE h.maThiSinh=$ts
-                ORDER BY (h.trangThai<>'Đã hủy') DESC, (CURDATE() BETWEEN k.ngayBatDau AND k.ngayKetThuc) DESC, k.namTuyenSinh DESC, h.ngayLap DESC";
+                ORDER BY (h.trangThai<>'Đã hủy') DESC, ($homNay BETWEEN k.ngayBatDau AND k.ngayKetThuc) DESC, k.namTuyenSinh DESC, h.ngayLap DESC";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

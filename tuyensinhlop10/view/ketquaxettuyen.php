@@ -1,5 +1,5 @@
 <?php
-// View: nhận yêu cầu, gọi Controller và hiển thị dữ liệu.
+// UC09: xem kết quả đã công bố của hồ sơ gắn với tài khoản đăng nhập.
 
 if (!defined('APP_ENTRY')) {
     http_response_code(403);
@@ -9,15 +9,20 @@ if (!defined('APP_ENTRY')) {
 <?php
 include_once 'controller/cKetQuaXetTuyen.php';
 $p = new clsCKQXT();
-$ts = ($_SESSION['maThiSinh'] ?? '');
-$ds = dsKy($ts);
-$ky = chonKy($ds);
+$ts = $_SESSION['maThiSinh'] ?? '';
 ?>
 <h1>Kết quả xét tuyển</h1>
 <?php
+try {
+    $ds = dsKy($ts);
+    $ky = chonKy($ds, !isset($_GET['ky']));
+} catch (Exception $e) {
+    tb('Không thể tải kết quả. Vui lòng thử lại.');
+    return;
+}
 kyChon('ketqua', $ky, $ds);
 if (!$ky) {
-    tb('Không tìm thấy hồ sơ.');
+    tb('Không tìm thấy hồ sơ thí sinh trong kỳ tuyển sinh này.');
     return;
 }
 try {
@@ -31,36 +36,35 @@ if (!$r) {
     tb('Không tìm thấy hồ sơ thí sinh trong kỳ tuyển sinh này.');
     return;
 }
+// DEMO UC09 — Kiểm tra kỳ đã công bố kết quả trước khi hiển thị.
 if (!$r['trangThaiCongBoKetQua']) {
     tb('Kết quả xét tuyển chưa được công bố.');
-    return;
-}
-if ($r['trangThaiDuThi'] === 'Không dự thi') {
-    tb('Thí sinh không dự thi trong kỳ tuyển sinh này.');
     return;
 }
 if (!$r['maNguyenVong']) {
     tb('Không có nguyện vọng để xét tuyển.');
     return;
 }
-$rows = [];
-$dau = null;
-$missing = false;
-$kq->data_seek(0);
-while ($m = $kq->fetch_assoc()) {
-    $rows[] = $m;
-    if ($m['ketQua'] === 'Đậu') {
-        $dau = $m;
-    }
-    if ($m['ketQua'] === null) {
-        $missing = true;
-    }
-}
-// Chỉ kết luận trúng tuyển hay không sau khi có kết quả của mọi nguyện vọng.
-if ($missing) {
-    tb('Chưa có dữ liệu kết quả xét tuyển đầy đủ.');
+if ($r['trangThaiDuThi'] === 'Không dự thi') {
+    tb('Thí sinh không dự thi trong kỳ tuyển sinh này.');
     return;
 }
+$rows = [];
+$dau = null;
+// Xử lý lại dòng vừa đọc. Model đã sắp thứ tự nguyện vọng nên lấy nguyện vọng đậu đầu tiên.
+$m = $r;
+do {
+    // Thiếu kết quả nguyện vọng thì chưa thể kết luận đậu hay rớt.
+    if ($m['ketQua'] === null) {
+        tb('Chưa có dữ liệu kết quả xét tuyển.');
+        return;
+    }
+    $rows[] = $m;
+    if ($dau === null && $m['ketQua'] === 'Đậu') {
+        $dau = $m;
+    }
+} while ($m = $kq->fetch_assoc());
+// DEMO UC09 — Mặc định xem tổng quát; detail=1 mở bảng từng nguyện vọng.
 if (!isset($_GET['detail'])) {
 ?>
 <section class="hero"><strong>
@@ -83,7 +87,7 @@ if (!isset($_GET['detail'])) {
 <h2>KHÔNG TRÚNG TUYỂN</h2>
 <?php } ?>
 
-<a class="btn" href="<?php echo esc('?page=ketqua&ky=' . urlencode($ky) . '&detail=1'); ?>">Xem chi tiết kết quả</a>
+<a class="btn" href="?page=ketqua&ky=<?php echo urlencode($ky); ?>&detail=1">Xem chi tiết kết quả</a>
 </section>
 <?php } else { ?>
 <section class="panel tablewrap">
@@ -115,8 +119,7 @@ if (!isset($_GET['detail'])) {
 <?php } ?>
 
 </table>
-<!-- Giữ kỳ đang xem khi quay về kết quả tổng quát. -->
-<a class="btn secondary" href="?page=ketqua&ky=<?php echo urlencode($ky); ?>">Quay lại</a>
+<a class="btn secondary" href="<?php echo esc('?page=ketqua&ky=' . urlencode($ky)); ?>">Quay lại</a>
 </section>
 <?php } ?>
 

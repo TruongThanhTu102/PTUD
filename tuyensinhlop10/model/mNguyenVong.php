@@ -110,9 +110,11 @@ class clsMNguyenVong
                 $luaChon = $dangKy ? ($data['nguyenVong'] ?? []) : ($data['schools'] ?? []);
                 if (!is_array($luaChon)) throw new Exception('Danh sách nguyện vọng không hợp lệ.');
                 if ($boSung && !$luaChon) throw new Exception('Thêm nguyện vọng cần bổ sung trước khi xác nhận.');
+                $isList = array_is_list($luaChon);
                 foreach ($luaChon as $thuTu => $maTruong) {
                     if (!$dangKy && $maTruong === '') continue;
-                    $danhSach = self::themNguyenVong($danhSach, $maTruong, $dangKy ? $thuTu : count($danhSach) + 1);
+                    $viTri = ($dangKy || !$isList) ? $thuTu : count($danhSach) + 1;
+                    $danhSach = self::themNguyenVong($danhSach, $maTruong, $viTri);
                 }
                 if (!$danhSach || array_keys($danhSach) !== range(1, count($danhSach))) {
                     throw new Exception('Chọn từ 1 đến 3 nguyện vọng với thứ tự ưu tiên liên tiếp, bắt đầu từ 1.');
@@ -140,9 +142,10 @@ class clsMNguyenVong
             }
             foreach ($nguyenVongMoi as $thuTu => $maTruong) {
                 $cu = $cuTheoTruong[$maTruong] ?? null;
-                $nv = q($c, $cu['maNguyenVong'] ?? maMoi('NV'));
-                $ngayDangKy = $cu ? q($c, $cu['ngayDangKy']) : 'NOW()';
-                $ngayCapNhat = $cu ? 'NOW()' : 'NULL';
+                $nv = q($c, $cu['maNguyenVong'] ?? maTuanTu($c, 'NguyenVong', 'maNguyenVong', 'NV'));
+                $hienTai = gioHeThongSQL($c);
+                $ngayDangKy = $cu ? q($c, $cu['ngayDangKy']) : $hienTai;
+                $ngayCapNhat = $cu ? $hienTai : 'NULL';
                 $s = q($c, $maTruong);
                 $c->query("INSERT INTO NguyenVong(maNguyenVong,maHoSo,maKyTuyenSinh,maTruong,thuTuNguyenVong,ngayDangKy,ngayCapNhat)
                            VALUES($nv,$hs,$k,$s,$thuTu,$ngayDangKy,$ngayCapNhat)");
@@ -191,7 +194,8 @@ class clsMNguyenVong
         $this->kiemTraKetQua($c, [$nv]);
         $s = q($c, $this->kiemTraTruongNhanNguyenVong($c, $ky, $maTruong));
         $ma = q($c, $nv['maNguyenVong']);
-        $c->query("UPDATE NguyenVong SET maTruong=$s,ngayCapNhat=NOW() WHERE maHoSo=$hs AND maNguyenVong=$ma");
+        $hienTai = gioHeThongSQL($c);
+        $c->query("UPDATE NguyenVong SET maTruong=$s,ngayCapNhat=$hienTai WHERE maHoSo=$hs AND maNguyenVong=$ma");
     }
 
     private function xoaNguyenVong($c, $hs, $daLuu, $viTri)
@@ -200,7 +204,8 @@ class clsMNguyenVong
         $ma = q($c, $daLuu[$viTri]['maNguyenVong']);
         $thuTu = (int)$daLuu[$viTri]['thuTuNguyenVong'];
         $c->query("DELETE FROM NguyenVong WHERE maHoSo=$hs AND maNguyenVong=$ma");
-        $c->query("UPDATE NguyenVong SET thuTuNguyenVong=thuTuNguyenVong-1 WHERE maHoSo=$hs AND thuTuNguyenVong>$thuTu
+        $hienTai = gioHeThongSQL($c);
+        $c->query("UPDATE NguyenVong SET thuTuNguyenVong=thuTuNguyenVong-1,ngayCapNhat=$hienTai WHERE maHoSo=$hs AND thuTuNguyenVong>$thuTu
                    ORDER BY thuTuNguyenVong ASC");
     }
 
@@ -228,9 +233,10 @@ class clsMNguyenVong
     {
         $ts = q($con, $maThiSinh);
         $k = q($con, $maKy);
+        $hienTai = gioHeThongSQL($con);
         $sql = "SELECT h.*,k.ngayBatDauDangKy,k.ngayKetThucDangKy,k.ngayBatDauDieuChinh,k.ngayKetThucDieuChinh,
-                       (NOW() BETWEEN k.ngayBatDauDangKy AND k.ngayKetThucDangKy) AS dangMoDangKy,
-                       (NOW() BETWEEN k.ngayBatDauDieuChinh AND k.ngayKetThucDieuChinh) AS dangMoDieuChinh
+                       ($hienTai BETWEEN k.ngayBatDauDangKy AND k.ngayKetThucDangKy) AS dangMoDangKy,
+                       ($hienTai BETWEEN k.ngayBatDauDieuChinh AND k.ngayKetThucDieuChinh) AS dangMoDieuChinh
                 FROM HoSoTuyenSinh h JOIN KyTuyenSinh k USING(maKyTuyenSinh)
                 WHERE h.maThiSinh=$ts AND h.maKyTuyenSinh=$k AND h.trangThai<>'Đã hủy'";
         return $con->query($sql . ($khoa ? ' FOR UPDATE' : ''));

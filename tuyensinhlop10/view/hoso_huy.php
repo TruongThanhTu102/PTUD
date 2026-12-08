@@ -1,16 +1,14 @@
 <?php
-if (!defined('APP_ENTRY')) {
-    http_response_code(403);
-    exit;
-}
-
+// UC03: hiển thị hồ sơ và biểu mẫu xác nhận hủy. xemhoso.php xử lý khi gửi biểu mẫu.
 function hienThiHuyHoSo($hoSo, $urlDanhSach, $loi, $lyDoChon, $lyDoNhap, $danhSachLyDo)
 {
     if (!$hoSo) {
         tb('Hồ sơ không tồn tại.');
         return;
     }
+    // Hồ sơ đã hủy hoặc đã có nguyện vọng chỉ hiển thị thông tin, không hiện nút xác nhận hủy.
     $daHuy = $hoSo['trangThai'] === 'Đã hủy';
+    // DEMO UC03 — Hồ sơ đã hủy hoặc đã có nguyện vọng thì ẩn nút hủy. Model kiểm tra lại lúc lưu.
     $coTheHuy = !$daHuy && !$hoSo['daCoNguyenVong'];
 ?>
     <h1>Hủy hồ sơ tuyển sinh</h1>

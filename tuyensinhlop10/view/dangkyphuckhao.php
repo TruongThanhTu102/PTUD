@@ -1,5 +1,5 @@
 <?php
-// View: nhận yêu cầu, gọi Controller và hiển thị dữ liệu.
+// UC08: hiển thị môn đủ điều kiện và cho thí sinh kiểm tra lại lựa chọn trước khi gửi.
 
 if (!defined('APP_ENTRY')) {
     http_response_code(403);
@@ -7,11 +7,13 @@ if (!defined('APP_ENTRY')) {
 }
 include_once("controller/cDangKyPhucKhao.php");
 $p = new clsCDKPK();
-$ts = ($_SESSION['maThiSinh'] ?? '');
+$ts = $_SESSION['maThiSinh'] ?? '';
 $ds = dsKy($ts);
-$ky = chonKy($ds);
+$ky = chonKy($ds, !isset($_GET['ky']));
 $selected = array();
 $xemTruoc = false;
+$maYeuCauDaTao = [];
+$loiDangKy = '';
 ?>
 <h1>Đăng ký phúc khảo</h1>
 <?php
@@ -23,27 +25,45 @@ if (!$ky) {
 try {
     if (isset($_POST['preview']) || isset($_POST['gui']) || isset($_POST['chonlai'])) {
         kiemTraPost();
-        if (isset($_POST['mon']) && is_array($_POST['mon'])) {
-            $selected = $_POST['mon'];
+        $selected = $_POST['mon'] ?? [];
+        if (!is_array($selected)) {
+            $selected = [];
+            throw new Exception('Danh sách môn thi không hợp lệ.');
         }
-        if (!isset($_POST['chonlai'])) {
-            if (count($selected) == 0) {
+        foreach ($selected as $maBaiThi) {
+            if (!is_string($maBaiThi)) {
+                $selected = [];
+                throw new Exception('Danh sách môn thi không hợp lệ.');
+            }
+        }
+        // Sắp xếp mã bài thi để bước xác nhận đối chiếu đúng dù thứ tự gửi khác nhau.
+        sort($selected, SORT_STRING);
+        if (isset($_POST['chonlai'])) {
+            unset($_SESSION['xemTruocPhucKhao']);
+        // Chỉ tạo đơn khi thí sinh bấm xác nhận gửi.
+        } elseif (isset($_POST['gui'])) {
+            $banXemTruoc = ['thiSinh' => $ts, 'ky' => $ky, 'mon' => $selected];
+            if (!$selected || ($_SESSION['xemTruocPhucKhao'] ?? null) !== $banXemTruoc) {
+                throw new Exception('Vui lòng xem trước danh sách môn trước khi xác nhận.');
+            }
+            $xemTruoc = true;
+            // DEMO UC08 — Xác nhận gửi: đối chiếu danh sách môn đã xem trước rồi gọi Controller.
+            $maYeuCauDaTao = $p->insert($ts, $ky, $selected, '');
+            unset($_SESSION['xemTruocPhucKhao']);
+            $selected = [];
+            $xemTruoc = false;
+        } else {
+            unset($_SESSION['xemTruocPhucKhao']);
+            if (!$selected) {
                 throw new Exception('Vui lòng chọn ít nhất một môn.');
             }
             $xemTruoc = true;
         }
-        if (isset($_POST['gui'])) {
-            // Model kiểm tra lại toàn bộ môn và lưu trong một transaction.
-            $p->insert($ts, $ky, $selected, '');
-            tb('Đăng ký phúc khảo thành công.');
-            $selected = array();
-            $xemTruoc = false;
-        }
     }
 } catch (mysqli_sql_exception $e) {
-    tb('Đăng ký phúc khảo không thành công. Vui lòng thử lại.');
+    $loiDangKy = 'Không thể lưu yêu cầu. Vui lòng thử lại.';
 } catch (Exception $e) {
-    tb($e->getMessage());
+    $loiDangKy = $e->getMessage();
 }
 $kq = $p->getMonThi($ts, $ky);
 $r = mysqli_fetch_assoc($kq);
@@ -64,28 +84,46 @@ if (!$r['trangThaiCongBoDiem']) {
 if (!$r['trongHan']) {
     tb('Hiện không trong thời gian đăng ký phúc khảo.');
 }
+// Dòng đầu đã được đọc để hiển thị họ tên và số báo danh. Đọc lại từ đầu để lấy đủ các môn.
 mysqli_data_seek($kq, 0);
 $rows = array();
 $monHopLe = array();
 while ($m = mysqli_fetch_assoc($kq)) {
-    if ($m['maBaiThi']) {
-        $rows[] = $m;
-        if (!$m['trangThaiCongBoKetQua'] && $m['trongHan'] && $m['diemSo'] !== null && $m['maPhach'] && $m['trangThaiBai'] == 'Đã chấm' && !$m['maYeuCau']) {
-            $monHopLe[] = $m['maBaiThi'];
-        }
+    if (!$m['maBaiThi']) {
+        continue;
+    }
+    $rows[] = $m;
+
+    // Chỉ bật ô chọn cho bài đã chấm, có điểm và mã phách, trong kỳ còn mở và chưa có đơn.
+    $kyChoDangKy = !$m['trangThaiCongBoKetQua'] && $m['trongHan'];
+    $baiDaCham = $m['diemSo'] !== null && $m['maPhach'] && $m['trangThaiBai'] == 'Đã chấm';
+    if ($kyChoDangKy && $baiDaCham && !$m['maYeuCau']) {
+        $monHopLe[] = $m['maBaiThi'];
     }
 }
-// Nếu một môn vừa mất điều kiện, trở về danh sách để thí sinh chọn lại.
 if ($xemTruoc) {
-    foreach ($selected as $ma) {
-        if (!in_array($ma, $monHopLe)) {
-            $xemTruoc = false;
-            tb('Danh sách có môn không còn đủ điều kiện. Vui lòng chọn lại.');
-            break;
+    // Đối chiếu môn được chọn với danh sách còn đủ điều kiện tại thời điểm xem trước.
+    $monDaXem = [];
+    foreach ($monHopLe as $maBaiThi) {
+        if (in_array($maBaiThi, $selected, true)) {
+            $monDaXem[] = $maBaiThi;
         }
+    }
+    sort($monDaXem, SORT_STRING);
+    if (count($monDaXem) !== count($selected)) {
+        $xemTruoc = false;
+        unset($_SESSION['xemTruocPhucKhao']);
+        $loiDangKy = 'Danh sách có môn không còn đủ điều kiện. Vui lòng chọn lại.';
+    } else {
+        $_SESSION['xemTruocPhucKhao'] = ['thiSinh' => $ts, 'ky' => $ky, 'mon' => $monDaXem];
     }
 }
 ?>
+<?php if ($maYeuCauDaTao) { ?>
+    <p class="alert success" role="status">Đăng ký phúc khảo thành công.</p>
+<?php } elseif ($loiDangKy !== '') { ?>
+    <p class="alert error" role="alert"><?php echo esc($loiDangKy); ?></p>
+<?php } ?>
 <section class="panel">
     <?php if ($xemTruoc) { ?>
         <h3>Danh sách môn đã chọn</h3>
@@ -97,21 +135,24 @@ if ($xemTruoc) {
         <div class="tablewrap">
         <table>
             <tr>
-                <th>Chọn</th><th>Môn thi</th><th>Điểm công bố</th>
+                <?php if (!$xemTruoc) { ?><th>Chọn</th><?php } ?>
+                <th>Môn thi</th><th>Điểm công bố</th>
                 <?php if (!$xemTruoc) { ?><th>Điểm lúc đăng ký</th><?php } ?>
                 <th>Mã yêu cầu</th><th>Trạng thái</th>
             </tr>
             <?php foreach ($rows as $m) {
                 $ma = $m['maBaiThi'];
-                if ($xemTruoc && !in_array($ma, $selected)) {
+                if ($xemTruoc && !in_array($ma, $selected, true)) {
                     continue;
                 }
             ?>
             <tr>
-                <td><input type="checkbox" name="mon[]" value="<?php echo esc($ma); ?>"
-                    <?php if (!in_array($ma, $monHopLe)) { echo 'disabled'; } ?>
-                    <?php if (in_array($ma, $selected) && in_array($ma, $monHopLe)) { echo 'checked'; } ?>>
-                </td>
+                <?php if (!$xemTruoc) { ?>
+                    <td><input type="checkbox" name="mon[]" value="<?php echo esc($ma); ?>"
+                    <?php if (!in_array($ma, $monHopLe, true)) { echo 'disabled'; } ?>
+                    <?php if (in_array($ma, $selected, true) && in_array($ma, $monHopLe, true)) { echo 'checked'; } ?>>
+                    </td>
+                <?php } ?>
                 <td><?php echo esc($m['tenMonThi']); ?></td>
                 <td><?php echo esc($m['diemSo'] ?? '—'); ?></td>
                 <?php if (!$xemTruoc) { ?>
@@ -126,11 +167,17 @@ if ($xemTruoc) {
         <?php if (count($monHopLe) == 0) {
             tb('Không có môn đủ điều kiện đăng ký phúc khảo.');
         } elseif ($xemTruoc) { ?>
-            <button name="gui">Xác nhận đăng ký</button>
-            <button name="chonlai" class="secondary">Chọn lại</button>
-            <a class="btn secondary" href="<?php echo esc('?page=dangky&ky=' . urlencode($ky)); ?>">Hủy</a>
+            <?php foreach ($monDaXem as $ma) { ?>
+                <input type="hidden" name="mon[]" value="<?php echo esc($ma); ?>">
+            <?php } ?>
+            <div class="workflow-actions">
+                <button name="gui">Xác nhận đăng ký</button>
+                <button name="chonlai" class="secondary">Chọn lại</button>
+            </div>
         <?php } else { ?>
-            <button name="preview">Xem danh sách đã chọn</button>
+            <div class="workflow-actions">
+                <button name="preview">Xem danh sách đã chọn</button>
+            </div>
         <?php } ?>
     </form>
 </section>

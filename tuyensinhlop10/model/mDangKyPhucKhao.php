@@ -1,5 +1,6 @@
 <?php
 include_once("ketnoi.php");
+// UC08: tạo một đơn cho mỗi bài thi được chọn và lưu lại điểm lúc đăng ký.
 class clsMDKPK
 {
     // Lấy thông tin môn thi từ database.
@@ -9,7 +10,8 @@ class clsMDKPK
         $con = $p->moketnoi();
         $s = q($con, $ts);
         $k = q($con, $ky);
-        $sql = "SELECT h.maHoSo,h.soHoSo,h.soBaoDanh,t.hoTen,k.trangThaiCongBoDiem,k.trangThaiCongBoKetQua,(NOW()>k.ngayKetThucPhucKhao) hetHan,(NOW() BETWEEN k.ngayBatDauPhucKhao AND k.ngayKetThucPhucKhao) trongHan,b.maBaiThi,b.diemSo,d.diemLucDangKy,b.maPhach,b.trangThai AS trangThaiBai,m.tenMonThi,d.maYeuCau,d.trangThai FROM HoSoTuyenSinh h
+        $hienTai = gioHeThongSQL($con);
+        $sql = "SELECT h.maHoSo,h.soHoSo,h.soBaoDanh,t.hoTen,k.trangThaiCongBoDiem,k.trangThaiCongBoKetQua,($hienTai>k.ngayKetThucPhucKhao) hetHan,($hienTai BETWEEN k.ngayBatDauPhucKhao AND k.ngayKetThucPhucKhao) trongHan,b.maBaiThi,b.diemSo,d.diemLucDangKy,b.maPhach,b.trangThai AS trangThaiBai,m.tenMonThi,d.maYeuCau,d.trangThai FROM HoSoTuyenSinh h
                        JOIN ThiSinh t ON t.maThiSinh=h.maThiSinh
                        JOIN KyTuyenSinh k ON k.maKyTuyenSinh=h.maKyTuyenSinh
                        LEFT JOIN BaiThi b ON b.maHoSo=h.maHoSo
@@ -21,6 +23,7 @@ class clsMDKPK
         return $re;
     }
     // Kiểm tra lại điều kiện và lưu tất cả môn trong một transaction.
+    // DEMO UC08 — Mỗi bài thi tạo một đơn DonPhucKhao kèm điểm lúc đăng ký. Một môn lỗi thì rollback cả lượt gửi.
     public function insertPK($ts, $ky, $mons, $lydo)
     {
         if (!is_array($mons) || !count($mons) || count($mons) > 30) {
@@ -45,12 +48,15 @@ class clsMDKPK
         $l = q($con, $lydo);
         $con->begin_transaction();
         try {
-            $h = $con->query("SELECT h.maHoSo,k.trangThaiCongBoDiem,k.trangThaiCongBoKetQua,(NOW()>k.ngayKetThucPhucKhao) hetHan,(NOW() BETWEEN k.ngayBatDauPhucKhao AND k.ngayKetThucPhucKhao) trongHan FROM HoSoTuyenSinh h
+            $hienTai = gioHeThongSQL($con);
+            // Khóa hồ sơ và kỳ trong lúc kiểm tra để các lượt gửi cùng hồ sơ xử lý lần lượt.
+            $h = $con->query("SELECT h.maHoSo,k.trangThaiCongBoDiem,k.trangThaiCongBoKetQua,($hienTai>k.ngayKetThucPhucKhao) hetHan,($hienTai BETWEEN k.ngayBatDauPhucKhao AND k.ngayKetThucPhucKhao) trongHan FROM HoSoTuyenSinh h
                        JOIN KyTuyenSinh k ON k.maKyTuyenSinh=h.maKyTuyenSinh
                        WHERE h.maThiSinh=$s AND h.maKyTuyenSinh=$k AND h.trangThai<>'Đã hủy' FOR UPDATE")->fetch_assoc();
             if (!$h) {
                 throw new Exception('Không tìm thấy hồ sơ.');
             }
+            // DEMO UC08 — Chỉ đăng ký sau công bố điểm, trước công bố kết quả xét tuyển và trong hạn phúc khảo.
             if (!$h['trangThaiCongBoDiem']) {
                 throw new Exception('Điểm thi chưa được công bố.');
             }
@@ -64,6 +70,7 @@ class clsMDKPK
                 throw new Exception('Hiện không trong thời gian đăng ký phúc khảo.');
             }
             $hs = q($con, $h['maHoSo']);
+            $maYeuCauDaTao = [];
             foreach ($mons as $mon) {
                 $b = q($con, $mon);
                 $r = $con->query("SELECT b.diemSo FROM BaiThi b
@@ -75,16 +82,25 @@ class clsMDKPK
                 if (mysqli_num_rows($kt) > 0) {
                     throw new Exception('Môn đã được đăng ký phúc khảo.');
                 }
-                $id = maMoi('PK');
+                $id = maTuanTu($con, 'DonPhucKhao', 'maYeuCau', 'PK');
                 $i = q($con, $id);
                 $d = q($con, $r['diemSo']);
-                // Lưu điểm tại lúc đăng ký để đối chiếu sau khi có điểm phúc khảo.
-                $con->query("INSERT INTO DonPhucKhao(maYeuCau,maBaiThi,lyDo,diemLucDangKy) VALUES($i,$b,$l,$d)");
+                // Trạng thái ban đầu lấy mặc định từ cơ sở dữ liệu: Đã gửi.
+                $gioGui = gioHeThongSQL($con);
+                $con->query("INSERT INTO DonPhucKhao(maYeuCau,maBaiThi,lyDo,diemLucDangKy,ngayYeuCau) VALUES($i,$b,$l,$d,$gioGui)");
                 nhatKy($con, 'Đăng ký phúc khảo', 'DonPhucKhao', $id);
+                $maYeuCauDaTao[] = $id;
+            }
+            // Kiểm tra giờ kết thúc một lần nữa trước khi lưu cả lượt đăng ký.
+            $hienTai = gioHeThongSQL($con);
+            $han = $con->query("SELECT $hienTai <= ngayKetThucPhucKhao AS conHan
+                       FROM KyTuyenSinh WHERE maKyTuyenSinh=$k")->fetch_assoc();
+            if (!$han['conHan']) {
+                throw new Exception('Đã hết thời gian đăng ký phúc khảo.');
             }
             $con->commit();
+            return $maYeuCauDaTao;
         } catch (Throwable $e) {
-            // Một môn lỗi thì hoàn tác mọi yêu cầu đã tạo trong lần xác nhận này.
             $con->rollback();
             throw $e;
         } finally {

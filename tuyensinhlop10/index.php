@@ -68,6 +68,7 @@ try {
 }
 
 // Danh sách chức năng, mã UC và vai trò theo đặc tả.
+// DEMO UC — Bảng này nối mã UC với vai trò và tên page. Tìm tên page trong switch bên dưới để mở View.
 $menu = array(
     'nguoidung' => array('UC02', 'Quản lý người dùng', 'ADMIN', 'users'),
     'hoso' => array('UC03', 'Quản lý hồ sơ tuyển sinh', 'ADMIN', 'file'),
@@ -124,6 +125,20 @@ if (isset($menu[$page]) && !isset($menuDuocPhep[$page])) {
 if ($role && $page == 'login') {
     $page = 'trangchu';
 }
+if (isset($_POST['demo_time'])) {
+    include_once 'controller/cDemoTime.php';
+    try {
+        $demo = new clsCDemoTime();
+        $demo->save($role, $_POST);
+        $query = http_build_query($_GET);
+        header('Location: index.php' . ($query === '' ? '' : '?' . $query), true, 303);
+        exit;
+    } catch (Throwable $e) {
+        $loi = $e->getMessage();
+    }
+}
+$gioDemo = DongHoHeThong::gioDemo();
+$coTheCaiDemo = $role === 'ADMIN' && DongHoHeThong::choPhepDemo();
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -133,12 +148,17 @@ if ($role && $page == 'login') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo esc($role ? ($menu[$page][1] ?? 'Tuyển sinh lớp 10') : 'Đăng nhập · Tuyển sinh lớp 10'); ?></title>
     <link rel="stylesheet" href="style.css?v=20261205-uc05-sua-theo-dong">
-    <link rel="stylesheet" href="portal.css?v=11">
-    <script src="portal.js?v=6" defer></script>
+    <link rel="stylesheet" href="portal.css?v=17">
+    <script src="portal.js?v=13" defer></script>
 </head>
 
 <body>
     <?php if (!$role) { ?>
+        <?php if ($gioDemo) { ?>
+            <header class="demo-clock-login">
+                <span class="pill">Demo Time · <?php echo esc($gioDemo->format('H:i:s d/m/Y')); ?></span>
+            </header>
+        <?php } ?>
         <?php include("view/login.php"); ?>
     <?php } else { ?>
         <a class="skip-link" href="#noi-dung">Đến nội dung chính</a>
@@ -157,6 +177,29 @@ if ($role && $page == 'login') {
                         <?php } ?>
                     </nav>
                 </div>
+                <div class="portal-topbar-actions">
+                <?php if ($coTheCaiDemo) { ?>
+                    <details class="demo-clock">
+                        <summary class="pill">
+                            <?php echo $gioDemo ? 'Demo Time · ' . esc($gioDemo->format('H:i:s d/m/Y')) : 'Demo Time · Đang tắt'; ?>
+                        </summary>
+                        <form method="post" class="demo-clock-form">
+                            <?php token(); ?>
+                            <label>Ngày giờ giả lập
+                                <input type="datetime-local" name="demo_datetime" step="1"
+                                    value="<?php echo esc(DongHoHeThong::hienTai()->format('Y-m-d\TH:i:s')); ?>" required>
+                            </label>
+                            <div class="workflow-actions">
+                                <button type="submit" name="demo_time" value="apply"><?php echo $gioDemo ? 'Áp dụng' : 'Bật và áp dụng'; ?></button>
+                                <?php if ($gioDemo) { ?>
+                                    <button type="submit" name="demo_time" value="off" class="secondary" formnovalidate>Về giờ thực tế</button>
+                                <?php } ?>
+                            </div>
+                        </form>
+                    </details>
+                <?php } elseif ($gioDemo) { ?>
+                    <span class="pill demo-clock-label">Demo Time · <?php echo esc($gioDemo->format('H:i:s d/m/Y')); ?></span>
+                <?php } ?>
                 <details class="user-dropdown portal-account">
                     <summary>
                         <span class="portal-avatar" aria-hidden="true"><img src="image/users.svg" alt=""></span>
@@ -173,6 +216,7 @@ if ($role && $page == 'login') {
                         </form>
                     </div>
                 </details>
+                </div>
             </header>
             <aside id="portal-nav" class="portal-sidebar">
                 <a class="portal-brand" href="index.php">

@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/mDongHoHeThong.php';
+
 class clsKetNoi
 {
     // Xử lý thao tác và kiểm tra dữ liệu trước khi lưu.
@@ -27,10 +29,67 @@ function q($con, $value)
     }
     return "'" . $con->real_escape_string((string)$value) . "'";
 }
-// Sinh mã duy nhất có tiền tố TS, HS, PK...
+
+// Truyền mốc thời gian từ PHP vào câu SQL, cùng cách xử lý giá trị với các truy vấn hiện có.
+function gioHeThongSQL($con)
+{
+    return q($con, DongHoHeThong::hienTai()->format('Y-m-d H:i:s'));
+}
+
+function trangThaiKySQL($con, string $biDanh)
+{
+    if (!DongHoHeThong::gioDemo()) {
+        return "$biDanh.trangThai";
+    }
+    $ngay = q($con, DongHoHeThong::hienTai()->format('Y-m-d'));
+    // Tính trạng thái kỳ theo lịch khi demo. Dữ liệu trạng thái đã lưu không bị đổi.
+    return "(CASE WHEN $ngay < $biDanh.ngayBatDau THEN 'Chưa diễn ra'
+                  WHEN $ngay > $biDanh.ngayKetThuc THEN 'Đã kết thúc'
+                  ELSE 'Đang diễn ra' END)";
+}
+// Sinh mã ngẫu nhiên ẩn danh (dùng cho mã phách).
 function maMoi($prefix)
 {
     return $prefix . strtoupper(bin2hex(random_bytes(8)));
+}
+
+// Sinh mã tuần tự dạng TIỀN_TỐ + số (VD: CT025, NV329, PC156...) tránh trùng khóa chính.
+function maTuanTu($con, string $table, string $col, string $prefix, int $pad = 3): string
+{
+    $len = strlen($prefix);
+    $regex = q($con, '^' . $prefix . '[0-9]{1,8}$');
+    $sql = "SELECT COALESCE(MAX(CAST(SUBSTRING($col, " . ($len + 1) . ") AS UNSIGNED)), 0)
+            FROM $table
+            WHERE $col REGEXP $regex
+            FOR UPDATE";
+    $so = (int)$con->query($sql)->fetch_row()[0] + 1;
+    while (true) {
+        $ma = $prefix . str_pad((string)$so, $pad, '0', STR_PAD_LEFT);
+        $maSql = q($con, $ma);
+        if (!$con->query("SELECT 1 FROM $table WHERE $col=$maSql LIMIT 1 FOR UPDATE")->num_rows) {
+            return $ma;
+        }
+        $so++;
+    }
+}
+
+// Sinh cặp [ma, so] đồng bộ giữa khóa chính (HS183, TS183, TK180) và cột số thứ tự.
+function maTuanTuTheoSo($con, string $table, string $col, string $soCol, string $prefix, int $pad = 3): array
+{
+    $len = strlen($prefix);
+    $regex = q($con, '^' . $prefix . '[0-9]{1,8}$');
+    $maxMa = (int)$con->query("SELECT COALESCE(MAX(CAST(SUBSTRING($col, " . ($len + 1) . ") AS UNSIGNED)), 0)
+                              FROM $table WHERE $col REGEXP $regex FOR UPDATE")->fetch_row()[0];
+    $maxSo = (int)$con->query("SELECT COALESCE(MAX($soCol), 0) FROM $table FOR UPDATE")->fetch_row()[0];
+    $so = max($maxMa, $maxSo) + 1;
+    while (true) {
+        $ma = $prefix . str_pad((string)$so, $pad, '0', STR_PAD_LEFT);
+        $maSql = q($con, $ma);
+        if (!$con->query("SELECT 1 FROM $table WHERE $col=$maSql OR $soCol=$so LIMIT 1 FOR UPDATE")->num_rows) {
+            return [$ma, $so];
+        }
+        $so++;
+    }
 }
 
 function maHoSoHienThi($soHoSo)
@@ -69,7 +128,11 @@ function nhatKy($con, $action, $table, $id)
     $b = q($con, $action);
     $c = q($con, $table);
     $d = q($con, $id);
-    $con->query("INSERT INTO NhatKyHeThong(maTaiKhoan,hanhDong,tenBang,maBanGhi) VALUES($a,$b,$c,$d)");
+    $gioThuc = q($con, DongHoHeThong::gioThuc()->format('Y-m-d H:i:s'));
+    $gioDemo = DongHoHeThong::gioDemo();
+    $nguCanh = $gioDemo ? q($con, 'Demo Time: ' . $gioDemo->format('Y-m-d H:i:s')) : 'NULL';
+    $con->query("INSERT INTO NhatKyHeThong(maTaiKhoan,hanhDong,tenBang,maBanGhi,ngayTao,duLieuCu)
+                 VALUES($a,$b,$c,$d,$gioThuc,$nguCanh)");
 }
 // Từ chối form không có mã kiểm tra hợp lệ.
 function kiemTraPost()
@@ -133,7 +196,8 @@ function dsKy($ts = null)
 {
     $p = new clsKetNoi();
     $c = $p->moketnoi();
-    $sql = 'SELECT k.* FROM KyTuyenSinh k';
+    $trangThai = trangThaiKySQL($c, 'k');
+    $sql = "SELECT k.*, $trangThai AS trangThaiTheoGio FROM KyTuyenSinh k";
     if ($ts !== null) {
         $sql .= ' JOIN HoSoTuyenSinh h ON h.maKyTuyenSinh=k.maKyTuyenSinh WHERE h.maThiSinh=' . q($c, $ts);
     }
@@ -155,7 +219,7 @@ function chonKy($ds, $macDinhKyMoiNhat = true, bool $uuTienDangDienRa = false)
             return $maKy;
         }
         if ($kyMoiNhat === '') $kyMoiNhat = $maKy;
-        if ($uuTienDangDienRa && $kyDangDienRa === '' && $r['trangThai'] === 'Đang diễn ra') {
+        if ($uuTienDangDienRa && $kyDangDienRa === '' && ($r['trangThaiTheoGio'] ?? $r['trangThai']) === 'Đang diễn ra') {
             $kyDangDienRa = $maKy;
         }
     }
@@ -177,6 +241,40 @@ function dieuKienNhanSuTheoKy($con, $ky)
              ) OR EXISTS (
                 SELECT 1 FROM PhanCong p
                 WHERE p.maNhanSu=n.maNhanSu AND p.maKyTuyenSinh=$k AND p.trangThai<>'Đã hủy'
+             ))";
+}
+
+// Điều kiện cho các truy vấn bảng TruongTHCS / TruongTHPT theo kỳ tuyển sinh.
+function dieuKienTruongTheoKy($con, string $loaiTruong, string $ky, string $biDanh = 't'): string
+{
+    $k = q($con, $ky);
+    if ($loaiTruong === 'THCS') {
+        return "(EXISTS (
+                    SELECT 1 FROM TruongKyTuyenSinh tk
+                    WHERE tk.loaiTruong='THCS' AND tk.maTruong=$biDanh.maTruong AND tk.maKyTuyenSinh=$k
+                 ) OR EXISTS (
+                    SELECT 1 FROM HoSoTuyenSinh hs
+                    WHERE hs.maTruong=$biDanh.maTruong AND hs.maKyTuyenSinh=$k
+                 ))";
+    }
+    return "(EXISTS (
+                SELECT 1 FROM TruongKyTuyenSinh tk
+                WHERE tk.loaiTruong='THPT' AND tk.maTruong=$biDanh.maTruong AND tk.maKyTuyenSinh=$k
+             ) OR EXISTS (
+                SELECT 1 FROM KhaNangTiepNhan kn
+                WHERE kn.maTruong=$biDanh.maTruong AND kn.maKyTuyenSinh=$k
+             ) OR EXISTS (
+                SELECT 1 FROM ChiTieuTuyenSinh ct
+                WHERE ct.maTruong=$biDanh.maTruong AND ct.maKyTuyenSinh=$k
+             ) OR EXISTS (
+                SELECT 1 FROM DiemThi dt
+                WHERE dt.maTruong=$biDanh.maTruong AND dt.maKyTuyenSinh=$k
+             ) OR EXISTS (
+                SELECT 1 FROM DiemChuan dc
+                WHERE dc.maTruong=$biDanh.maTruong AND dc.maKyTuyenSinh=$k
+             ) OR EXISTS (
+                SELECT 1 FROM NguyenVong nv
+                WHERE nv.maTruong=$biDanh.maTruong AND nv.maKyTuyenSinh=$k
              ))";
 }
 
