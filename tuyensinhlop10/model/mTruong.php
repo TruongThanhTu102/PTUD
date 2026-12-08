@@ -24,10 +24,21 @@ class clsMTruong
             if ($ma === '' || !preg_match('/^[A-Za-z0-9_-]{1,20}$/D', $ma)) {
                 throw new Exception('Mã trường phải có từ 1 đến 20 ký tự gồm chữ không dấu, số, dấu gạch ngang hoặc gạch dưới.');
             }
-            if ($act === 'capacity') {
-                $this->luuSucChua($c, $ky, $ma, $data['capacity'] ?? null);
-            } else {
-                $act = $this->luuDanhMuc($c, $act, $values);
+            $sucChua = $data['capacity'] ?? '';
+            $luuSucChua = $act !== 'delete' && $sucChua !== '';
+            if ($luuSucChua) {
+                if (($values['type'] ?? '') !== 'THPT') {
+                    throw new Exception('Chỉ trường THPT mới có khả năng tiếp nhận.');
+                }
+                $k = q($c, $ky);
+                if ($ky === '' || !$c->query("SELECT maKyTuyenSinh FROM KyTuyenSinh WHERE maKyTuyenSinh=$k FOR UPDATE")->num_rows) {
+                    throw new Exception('Chọn kỳ tuyển sinh để lưu khả năng tiếp nhận.');
+                }
+            }
+            $act = $this->luuDanhMuc($c, $act, $values);
+            // Lưu trường và sức chứa cùng giao dịch để lỗi sức chứa không làm lưu dở thông tin trường.
+            if ($luuSucChua) {
+                $this->luuSucChua($c, $k, $ma, $sucChua);
             }
             nhatKy($c, $page . ' - ' . $act, 'NghiepVu', $ma);
             if (!$conn) {
@@ -46,15 +57,11 @@ class clsMTruong
         }
     }
 
-    private function luuSucChua($c, $ky, $ma, $value)
+    private function luuSucChua($c, $k, $ma, $value)
     {
         $capacity = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
         if ($capacity === false) {
             throw new Exception('Khả năng tiếp nhận phải là số nguyên dương.');
-        }
-        $k = q($c, $ky);
-        if ($ky === '' || !$c->query("SELECT maKyTuyenSinh FROM KyTuyenSinh WHERE maKyTuyenSinh=$k FOR UPDATE")->num_rows) {
-            throw new Exception('Chọn kỳ tuyển sinh để lưu khả năng tiếp nhận.');
         }
         $id = q($c, $ma);
         if (!$c->query("SELECT maTruong FROM TruongTHPT WHERE maTruong=$id AND trangThai='Hoạt động' FOR UPDATE")->num_rows) {
@@ -63,7 +70,8 @@ class clsMTruong
         if ($c->query("SELECT maChiTieu FROM ChiTieuTuyenSinh WHERE maKyTuyenSinh=$k AND maTruong=$id AND soLuongChiTieu>$capacity")->num_rows) {
             throw new Exception('Sức chứa nhỏ hơn chỉ tiêu.');
         }
-        $c->query("INSERT INTO KhaNangTiepNhan VALUES($k,$id,$capacity) ON DUPLICATE KEY UPDATE sucChua=VALUES(sucChua)");
+        $c->query("INSERT INTO KhaNangTiepNhan(maKyTuyenSinh,maTruong,sucChua) VALUES($k,$id,$capacity)
+                   ON DUPLICATE KEY UPDATE sucChua=VALUES(sucChua)");
     }
 
     private function luuDanhMuc($c, $act, $data)
@@ -145,16 +153,19 @@ class clsMTruong
         }
     }
     // Truy vấn danh sách hoặc thông tin cần hiển thị.
-    public function selectID($ma, $loaiTruong)
+    public function selectID($ma, $loaiTruong, $ky = '')
     {
         $p = new clsKetNoi();
         $con = $p->moketnoi();
         $edit = q($con, $ma);
-        $type = $loaiTruong;
-        $table = $type == 'THCS' ? 'TruongTHCS' : 'TruongTHPT';
-        $sql = "SELECT *
-                FROM $table
-                WHERE maTruong=$edit";
+        if ($loaiTruong === 'THCS') {
+            $sql = "SELECT * FROM TruongTHCS WHERE maTruong=$edit";
+        } else {
+            $k = q($con, $ky);
+            $sql = "SELECT t.*,s.sucChua FROM TruongTHPT t
+                    LEFT JOIN KhaNangTiepNhan s ON s.maTruong=t.maTruong AND s.maKyTuyenSinh=$k
+                    WHERE t.maTruong=$edit";
+        }
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;
@@ -172,18 +183,6 @@ class clsMTruong
             $sql .= " WHERE maTruong LIKE $keyword ESCAPE '!' OR tenTruong LIKE $keyword ESCAPE '!'";
         }
         $sql .= ' ORDER BY tenTruong, maTruong';
-        $re = $con->query($sql);
-        $p->dongketnoi($con);
-        return $re;
-    }
-    // Truy vấn danh sách hoặc thông tin cần hiển thị.
-    public function selectTruongTHPT()
-    {
-        $p = new clsKetNoi();
-        $con = $p->moketnoi();
-        $sql = "SELECT *
-                FROM TruongTHPT
-                WHERE trangThai='Hoạt động'";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;

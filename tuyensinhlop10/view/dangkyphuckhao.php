@@ -26,10 +26,17 @@ try {
     if (isset($_POST['preview']) || isset($_POST['gui']) || isset($_POST['chonlai'])) {
         kiemTraPost();
         $selected = $_POST['mon'] ?? [];
-        if (!is_array($selected) || count(array_filter($selected, 'is_string')) !== count($selected)) {
+        if (!is_array($selected)) {
             $selected = [];
             throw new Exception('Danh sách môn thi không hợp lệ.');
         }
+        foreach ($selected as $maBaiThi) {
+            if (!is_string($maBaiThi)) {
+                $selected = [];
+                throw new Exception('Danh sách môn thi không hợp lệ.');
+            }
+        }
+        // Sắp xếp mã bài thi để bước xác nhận đối chiếu đúng dù thứ tự gửi khác nhau.
         sort($selected, SORT_STRING);
         if (isset($_POST['chonlai'])) {
             unset($_SESSION['xemTruocPhucKhao']);
@@ -40,6 +47,7 @@ try {
                 throw new Exception('Vui lòng xem trước danh sách môn trước khi xác nhận.');
             }
             $xemTruoc = true;
+            // DEMO UC08 — Xác nhận gửi: đối chiếu danh sách môn đã xem trước rồi gọi Controller.
             $maYeuCauDaTao = $p->insert($ts, $ky, $selected, '');
             unset($_SESSION['xemTruocPhucKhao']);
             $selected = [];
@@ -76,19 +84,31 @@ if (!$r['trangThaiCongBoDiem']) {
 if (!$r['trongHan']) {
     tb('Hiện không trong thời gian đăng ký phúc khảo.');
 }
+// Dòng đầu đã được đọc để hiển thị họ tên và số báo danh. Đọc lại từ đầu để lấy đủ các môn.
 mysqli_data_seek($kq, 0);
 $rows = array();
 $monHopLe = array();
 while ($m = mysqli_fetch_assoc($kq)) {
-    if ($m['maBaiThi']) {
-        $rows[] = $m;
-        if (!$m['trangThaiCongBoKetQua'] && $m['trongHan'] && $m['diemSo'] !== null && $m['maPhach'] && $m['trangThaiBai'] == 'Đã chấm' && !$m['maYeuCau']) {
-            $monHopLe[] = $m['maBaiThi'];
-        }
+    if (!$m['maBaiThi']) {
+        continue;
+    }
+    $rows[] = $m;
+
+    // Chỉ bật ô chọn cho bài đã chấm, có điểm và mã phách, trong kỳ còn mở và chưa có đơn.
+    $kyChoDangKy = !$m['trangThaiCongBoKetQua'] && $m['trongHan'];
+    $baiDaCham = $m['diemSo'] !== null && $m['maPhach'] && $m['trangThaiBai'] == 'Đã chấm';
+    if ($kyChoDangKy && $baiDaCham && !$m['maYeuCau']) {
+        $monHopLe[] = $m['maBaiThi'];
     }
 }
 if ($xemTruoc) {
-    $monDaXem = array_values(array_filter($monHopLe, fn($ma) => in_array($ma, $selected, true)));
+    // Đối chiếu môn được chọn với danh sách còn đủ điều kiện tại thời điểm xem trước.
+    $monDaXem = [];
+    foreach ($monHopLe as $maBaiThi) {
+        if (in_array($maBaiThi, $selected, true)) {
+            $monDaXem[] = $maBaiThi;
+        }
+    }
     sort($monDaXem, SORT_STRING);
     if (count($monDaXem) !== count($selected)) {
         $xemTruoc = false;
@@ -99,6 +119,11 @@ if ($xemTruoc) {
     }
 }
 ?>
+<?php if ($maYeuCauDaTao) { ?>
+    <p class="alert success" role="status">Đăng ký phúc khảo thành công.</p>
+<?php } elseif ($loiDangKy !== '') { ?>
+    <p class="alert error" role="alert"><?php echo esc($loiDangKy); ?></p>
+<?php } ?>
 <section class="panel">
     <?php if ($xemTruoc) { ?>
         <h3>Danh sách môn đã chọn</h3>
@@ -156,27 +181,3 @@ if ($xemTruoc) {
         <?php } ?>
     </form>
 </section>
-<?php if ($maYeuCauDaTao || $loiDangKy !== '') { ?>
-    <dialog class="portal-dialog" aria-labelledby="phuckhao-ketqua-title" data-open-on-load>
-        <header class="portal-dialog-header">
-            <h2 id="phuckhao-ketqua-title"><?php
-                echo $maYeuCauDaTao ? 'Đăng ký phúc khảo thành công' : 'Không thể tiếp tục đăng ký phúc khảo';
-            ?></h2>
-            <form method="dialog">
-                <button type="submit" class="secondary" data-close-dialog autofocus>Đóng</button>
-            </form>
-        </header>
-        <?php if ($loiDangKy !== '') { ?>
-            <p class="alert error"><?php echo esc($loiDangKy); ?></p>
-        <?php } else { ?>
-            <ul>
-                <?php foreach ($rows as $m) {
-                    if (in_array($m['maYeuCau'], $maYeuCauDaTao, true)) { ?>
-                        <li><?php echo esc($m['tenMonThi']); ?> · <?php echo esc($m['maYeuCau']); ?>
-                            · <?php echo esc(trangThaiPK($m['trangThai'])); ?></li>
-                    <?php }
-                } ?>
-            </ul>
-        <?php } ?>
-    </dialog>
-<?php } ?>

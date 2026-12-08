@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/mDongHoHeThong.php';
+
 class clsKetNoi
 {
     // Xử lý thao tác và kiểm tra dữ liệu trước khi lưu.
@@ -26,6 +28,24 @@ function q($con, $value)
         throw new Exception('Dữ liệu không hợp lệ.');
     }
     return "'" . $con->real_escape_string((string)$value) . "'";
+}
+
+// Truyền mốc thời gian từ PHP vào câu SQL, cùng cách xử lý giá trị với các truy vấn hiện có.
+function gioHeThongSQL($con)
+{
+    return q($con, DongHoHeThong::hienTai()->format('Y-m-d H:i:s'));
+}
+
+function trangThaiKySQL($con, string $biDanh)
+{
+    if (!DongHoHeThong::gioDemo()) {
+        return "$biDanh.trangThai";
+    }
+    $ngay = q($con, DongHoHeThong::hienTai()->format('Y-m-d'));
+    // Tính trạng thái kỳ theo lịch khi demo. Dữ liệu trạng thái đã lưu không bị đổi.
+    return "(CASE WHEN $ngay < $biDanh.ngayBatDau THEN 'Chưa diễn ra'
+                  WHEN $ngay > $biDanh.ngayKetThuc THEN 'Đã kết thúc'
+                  ELSE 'Đang diễn ra' END)";
 }
 // Sinh mã duy nhất có tiền tố TS, HS, PK...
 function maMoi($prefix)
@@ -69,7 +89,11 @@ function nhatKy($con, $action, $table, $id)
     $b = q($con, $action);
     $c = q($con, $table);
     $d = q($con, $id);
-    $con->query("INSERT INTO NhatKyHeThong(maTaiKhoan,hanhDong,tenBang,maBanGhi) VALUES($a,$b,$c,$d)");
+    $gioThuc = q($con, DongHoHeThong::gioThuc()->format('Y-m-d H:i:s'));
+    $gioDemo = DongHoHeThong::gioDemo();
+    $nguCanh = $gioDemo ? q($con, 'Demo Time: ' . $gioDemo->format('Y-m-d H:i:s')) : 'NULL';
+    $con->query("INSERT INTO NhatKyHeThong(maTaiKhoan,hanhDong,tenBang,maBanGhi,ngayTao,duLieuCu)
+                 VALUES($a,$b,$c,$d,$gioThuc,$nguCanh)");
 }
 // Từ chối form không có mã kiểm tra hợp lệ.
 function kiemTraPost()
@@ -133,7 +157,8 @@ function dsKy($ts = null)
 {
     $p = new clsKetNoi();
     $c = $p->moketnoi();
-    $sql = 'SELECT k.* FROM KyTuyenSinh k';
+    $trangThai = trangThaiKySQL($c, 'k');
+    $sql = "SELECT k.*, $trangThai AS trangThaiTheoGio FROM KyTuyenSinh k";
     if ($ts !== null) {
         $sql .= ' JOIN HoSoTuyenSinh h ON h.maKyTuyenSinh=k.maKyTuyenSinh WHERE h.maThiSinh=' . q($c, $ts);
     }
@@ -155,7 +180,7 @@ function chonKy($ds, $macDinhKyMoiNhat = true, bool $uuTienDangDienRa = false)
             return $maKy;
         }
         if ($kyMoiNhat === '') $kyMoiNhat = $maKy;
-        if ($uuTienDangDienRa && $kyDangDienRa === '' && $r['trangThai'] === 'Đang diễn ra') {
+        if ($uuTienDangDienRa && $kyDangDienRa === '' && ($r['trangThaiTheoGio'] ?? $r['trangThai']) === 'Đang diễn ra') {
             $kyDangDienRa = $maKy;
         }
     }

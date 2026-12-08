@@ -36,6 +36,7 @@ if (!$r) {
     tb('Không tìm thấy hồ sơ thí sinh trong kỳ tuyển sinh này.');
     return;
 }
+// DEMO UC09 — Kiểm tra kỳ đã công bố kết quả trước khi hiển thị.
 if (!$r['trangThaiCongBoKetQua']) {
     tb('Kết quả xét tuyển chưa được công bố.');
     return;
@@ -50,22 +51,20 @@ if ($r['trangThaiDuThi'] === 'Không dự thi') {
 }
 $rows = [];
 $dau = null;
-$missing = false;
-$kq->data_seek(0);
-while ($m = $kq->fetch_assoc()) {
+// Xử lý lại dòng vừa đọc. Model đã sắp thứ tự nguyện vọng nên lấy nguyện vọng đậu đầu tiên.
+$m = $r;
+do {
+    // Thiếu kết quả nguyện vọng thì chưa thể kết luận đậu hay rớt.
+    if ($m['ketQua'] === null) {
+        tb('Chưa có dữ liệu kết quả xét tuyển.');
+        return;
+    }
     $rows[] = $m;
     if ($dau === null && $m['ketQua'] === 'Đậu') {
         $dau = $m;
     }
-    if ($m['ketQua'] === null) {
-        $missing = true;
-    }
-}
-// Thiếu kết quả nguyện vọng thì báo thiếu dữ liệu trước khi hiển thị đậu hoặc rớt.
-if ($missing) {
-    tb('Chưa có dữ liệu kết quả xét tuyển.');
-    return;
-}
+} while ($m = $kq->fetch_assoc());
+// DEMO UC09 — Mặc định xem tổng quát; detail=1 mở bảng từng nguyện vọng.
 if (!isset($_GET['detail'])) {
 ?>
 <section class="hero"><strong>

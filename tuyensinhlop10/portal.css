@@ -156,6 +156,28 @@ button.secondary:hover:not(:disabled), .btn.secondary:hover { background: var(--
 }
 .portal-breadcrumb { font-size: .875rem; flex-wrap: wrap; }
 .portal-breadcrumb span[aria-current] { color: var(--ink); font-weight: 650; }
+.portal-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.demo-clock { position: relative; }
+.demo-clock summary { cursor: pointer; }
+.demo-clock-form {
+    position: absolute;
+    z-index: 2;
+    top: calc(100% + 8px);
+    right: 0;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: 0 10px 28px rgb(16 37 56 / 14%);
+}
+.demo-clock-form label { margin: 0; }
+.demo-clock-login { padding: 10px 16px; background: var(--surface); }
 .portal-mobile-brand, .portal-menu-button { display: none; }
 .portal-account summary {
     display: flex;
@@ -248,6 +270,37 @@ button.secondary:hover:not(:disabled), .btn.secondary:hover { background: var(--
 }
 .portal-content .error { color: var(--danger); }
 .portal-content .success { color: var(--success); }
+.validation-bubble {
+    position: fixed;
+    z-index: 1000;
+    width: max-content;
+    max-width: min(360px, calc(100vw - 24px));
+    padding: 9px 13px;
+    border-radius: 8px;
+    background: #84201d;
+    color: #fff;
+    box-shadow: 0 4px 14px rgb(15 34 52 / 25%);
+    font-size: .9rem;
+    font-weight: 700;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+.validation-bubble::after {
+    position: absolute;
+    top: 100%;
+    left: var(--bubble-arrow, 50%);
+    border: 7px solid transparent;
+    border-top-color: #84201d;
+    transform: translateX(-50%);
+    content: "";
+}
+.validation-bubble.is-below::after {
+    top: auto;
+    bottom: 100%;
+    border-top-color: transparent;
+    border-bottom-color: #84201d;
+}
 .portal-content .tablewrap, .portal-content .scroll, .portal-content .ct-bang { overflow-x: auto; }
 .portal-content table { color: var(--ink); }
 .portal-content th {
@@ -646,6 +699,10 @@ body:has(.portal-dialog:modal) { overflow: hidden; }
     .login-panel { padding: 32px 22px 38px; }
 }
 @media (max-width: 510px) {
+    .portal-topbar-actions { gap: 4px; }
+    .demo-clock summary, .demo-clock-label { max-width: 135px; white-space: normal; }
+    .demo-clock-form { position: fixed; top: 65px; right: 12px; }
+    .portal-topbar:has(.demo-clock, .demo-clock-label) .portal-mobile-brand { display: none; }
     .portal-account-text small { display: none; }
     .portal-account-text strong { max-width: 105px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .portal-avatar { width: 27px; height: 27px; }

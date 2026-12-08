@@ -63,6 +63,7 @@ if ($ky && (isset($_POST['receive']) || isset($_POST['assign']))) {
             throw new Exception('Chưa chọn yêu cầu phúc khảo.');
         }
         if (isset($_POST['receive'])) {
+            // DEMO UC23 — Nút Tiếp nhận chuyển mã kỳ và mã đơn sang Controller.
             $p->tiepNhan($ns, $ky, $id);
             $thongBao = 'Tiếp nhận yêu cầu thành công.';
         } else {
@@ -75,6 +76,7 @@ if ($ky && (isset($_POST['receive']) || isset($_POST['assign']))) {
             if ($pc1 === $pc2) {
                 throw new Exception('Phải chọn 02 người chấm khác nhau.');
             }
+            // DEMO UC23 — Nút Phân công chuyển hai mã phân công sang Controller.
             $p->update($ns, $ky, $id, $pc1, $pc2);
             $thongBao = 'Phân công người chấm phúc khảo thành công.';
         }

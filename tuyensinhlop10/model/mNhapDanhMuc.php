@@ -8,7 +8,7 @@ class clsMNDM
     public function cot($page)
     {
         if ($page === 'truong') {
-            return['type', 'id', 'name', 'address', 'phone', 'email', 'status', 'act'];
+            return ['type', 'id', 'name', 'address', 'phone', 'email', 'status', 'act', 'capacity'];
         }
         if ($page === 'nhansu') {
             return['id', 'name', 'cccd', 'phone', 'email', 'unit', 'major', 'job', 'status', 'act'];
@@ -32,6 +32,10 @@ class clsMNDM
         $cot = $this->cot($page);
         $cotRutGon = in_array('ky', $cot, true) ? array_values(array_diff($cot, ['ky', 'council'])) : [];
         if ($ext === 'xlsx') {
+            if ($page === 'truong') {
+                // Vẫn nhận file trường cũ chưa có cột sức chứa.
+                $cotRutGon = array_slice($cot, 0, -1);
+            }
             $rows = docXlsxTheoMau($file, $cot, in_array($page, ['truong', 'hdpk_bai'], true), $cotRutGon);
             return $cotRutGon && count(reset($rows)) === count($cotRutGon) ? $this->boSungCotNhapTheoNam($rows, $cotRutGon, $cot) : $rows;
         }
@@ -68,7 +72,7 @@ class clsMNDM
         }
         return $rows;
     }
-    // Chèn hai cột để giữ cùng cấu trúc xem trước với tệp cũ.
+    // Bổ sung cột tùy chọn còn thiếu, giữ nguyên thứ tự cột và số dòng Excel.
     private function boSungCotNhapTheoNam(array $rows, array $cotRutGon, array $cot): array
     {
         foreach ($rows as $i => $row) {

@@ -30,4 +30,9 @@ class clsCPhach
     {
         return (new clsMPhach())->xemTruoc($maKy, $maMon);
     }
+
+    public function lyDoKhongTheTaoPhach($maKy, $maMon): string
+    {
+        return (new clsMPhach())->lyDoKhongTheTaoPhach($maKy, $maMon);
+    }
 }

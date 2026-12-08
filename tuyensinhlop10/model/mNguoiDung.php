@@ -54,8 +54,9 @@ class clsMNguoiDung
                             $user = $this->kiemTraTenDangNhap($c, maThiSinhHienThi($hs['soThiSinh']));
                             $tk = q($c, maMoi('TK'));
                             $hash = q($c, password_hash($pass, PASSWORD_DEFAULT));
-                            $c->query("INSERT INTO TaiKhoan(maTaiKhoan,tenDangNhap,matKhau,maVaiTro,maThiSinh)
-                                       VALUES($tk,$user,$hash,'TS',$ma)");
+                            $gioTao = gioHeThongSQL($c);
+                            $c->query("INSERT INTO TaiKhoan(maTaiKhoan,tenDangNhap,matKhau,maVaiTro,maThiSinh,ngayTao)
+                                       VALUES($tk,$user,$hash,'TS',$ma,$gioTao)");
                             nhatKy($c, 'Cấp tài khoản thí sinh', 'TaiKhoan', trim($tk, "'"));
                             $dem++;
                         }
@@ -89,8 +90,9 @@ class clsMNguoiDung
                                 throw new Exception('Chọn thí sinh có hồ sơ tuyển sinh hợp lệ.');
                             }
                             $user = $this->kiemTraTenDangNhap($c, maThiSinhHienThi($chu['soThiSinh']));
-                            $c->query("INSERT INTO TaiKhoan(maTaiKhoan,tenDangNhap,matKhau,maVaiTro,maThiSinh)
-                                       VALUES($id,$user,$hash,'TS',$owner)");
+                            $gioTao = gioHeThongSQL($c);
+                            $c->query("INSERT INTO TaiKhoan(maTaiKhoan,tenDangNhap,matKhau,maVaiTro,maThiSinh,ngayTao)
+                                       VALUES($id,$user,$hash,'TS',$owner,$gioTao)");
                             break;
                         }
                         $sql = "SELECT n.maNhanSu FROM NhanSu n WHERE n.maNhanSu=$owner";
@@ -98,8 +100,9 @@ class clsMNguoiDung
                         $chu = $c->query($sql . ' FOR UPDATE')->fetch_assoc();
                         if (!$chu) throw new Exception($ky === '' ? 'Chọn nhân sự phù hợp với vai trò.' : 'Chọn nhân sự thuộc kỳ tuyển sinh đã chọn.');
                         $user = $this->kiemTraTenDangNhap($c, $chu['maNhanSu']);
-                        $c->query("INSERT INTO TaiKhoan(maTaiKhoan,tenDangNhap,matKhau,maVaiTro,maNhanSu,maTruong)
-                                   VALUES($id,$user,$hash,{$v['role']},$owner,$school)");
+                        $gioTao = gioHeThongSQL($c);
+                        $c->query("INSERT INTO TaiKhoan(maTaiKhoan,tenDangNhap,matKhau,maVaiTro,maNhanSu,maTruong,ngayTao)
+                                   VALUES($id,$user,$hash,{$v['role']},$owner,$school,$gioTao)");
                     } else {
                         throw new Exception('Thao tác không hợp lệ.');
                     }

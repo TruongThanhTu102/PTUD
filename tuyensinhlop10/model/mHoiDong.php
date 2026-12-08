@@ -96,10 +96,11 @@ class clsMHoiDong
                         $site = q($c, $r['maDiemThi']);
                     }
                     if ($page === 'coithi') {
+                        $hienTai = gioHeThongSQL($c);
                         $lich = $c->query("SELECT TIMESTAMP(ngayThi,gioBatDau) AS batDau,
                             DATE_ADD(TIMESTAMP(ngayThi,gioBatDau),INTERVAL thoiGianLamBai MINUTE) AS ketThuc
                             FROM LichThi WHERE maKyTuyenSinh=$k AND maMonThi={$v['subject']}
-                            AND DATE_ADD(TIMESTAMP(ngayThi,gioBatDau),INTERVAL thoiGianLamBai MINUTE)<=NOW()")->fetch_assoc();
+                            AND DATE_ADD(TIMESTAMP(ngayThi,gioBatDau),INTERVAL thoiGianLamBai MINUTE)<=$hienTai")->fetch_assoc();
                         if (!$lich) {
                             throw new Exception('Buổi thi chưa kết thúc hoặc không tồn tại.');
                         }
@@ -151,7 +152,8 @@ class clsMHoiDong
                        WHERE maPhanCong=$id");
                     } else {
                         $id = q($c, maMoi('PC'));
-                        $c->query("INSERT INTO PhanCong(maPhanCong,maHoiDong,maKyTuyenSinh,maNhanSu,maMonThi,maPhongThi,maDiemThi,vaiTro) VALUES($id,{$v['council']},$k,{$v['staff']},{$v['subject']},$room,$site,{$v['role']})");
+                        $gioPhanCong = gioHeThongSQL($c);
+                        $c->query("INSERT INTO PhanCong(maPhanCong,maHoiDong,maKyTuyenSinh,maNhanSu,maMonThi,maPhongThi,maDiemThi,vaiTro,ngayPhanCong) VALUES($id,{$v['council']},$k,{$v['staff']},{$v['subject']},$room,$site,{$v['role']},$gioPhanCong)");
                     }
                     if ($page === 'chamthi') {
                         $c->query("INSERT INTO PhamViCham SELECT $id,maBaiThi FROM BaiThi
@@ -189,8 +191,9 @@ class clsMHoiDong
         $ma = maMoi($tienTo);
         $id = q($c, $ma);
         $ten = q($c, 'Hội đồng ' . (function_exists('mb_strtolower') ? mb_strtolower($loai, 'UTF-8') : strtolower($loai)) . ' - ' . nhanNamHoc($kyTuyenSinh));
+        $ngayThanhLap = q($c, DongHoHeThong::hienTai()->format('Y-m-d'));
         $c->query("INSERT INTO HoiDong(maHoiDong,maKyTuyenSinh,tenHoiDong,loaiHoiDong,ngayThanhLap)
-            VALUES($id,$ky,$ten,$type,CURDATE())");
+            VALUES($id,$ky,$ten,$type,$ngayThanhLap)");
         return $ma;
     }
 

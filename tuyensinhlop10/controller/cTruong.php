@@ -9,21 +9,15 @@ class clsCTruong
         return $p->save($page, $data, $ky);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getID($ma, $loaiTruong)
+    public function getID($ma, $loaiTruong, $ky = '')
     {
         $p = new clsMTruong();
-        return $p->selectID($ma, $loaiTruong);
+        return $p->selectID($ma, $loaiTruong, $ky);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
     public function getAllTruong($loaiTruong, $tuKhoa = '')
     {
         $p = new clsMTruong();
         return $p->selectAllTruong($loaiTruong, $tuKhoa);
-    }
-    // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getTruongTHPT()
-    {
-        $p = new clsMTruong();
-        return $p->selectTruongTHPT();
     }
 }

@@ -9,6 +9,7 @@ $previewResult = null;
 $columns = [
     'type' => 'Loại trường', 'id' => 'Mã trường', 'name' => 'Tên trường', 'address' => 'Địa chỉ',
     'phone' => 'Điện thoại', 'email' => 'Email', 'status' => 'Trạng thái', 'act' => 'Thao tác',
+    'capacity' => 'Khả năng tiếp nhận theo kỳ',
 ];
 $actions = ['create' => 'Thêm mới', 'update' => 'Cập nhật', 'delete' => 'Xóa'];
 $choices = [
@@ -24,6 +25,7 @@ try {
         $file = $_FILES['file'] ?? [];
         $_SESSION[$key] = [
             'rows' => $import->read('truong', $file),
+            'ky' => $ky,
             'name' => basename($file['name']),
             'version' => bin2hex(random_bytes(16)),
         ];
@@ -39,6 +41,9 @@ try {
             unset($_SESSION[$key]);
             $mode = 'list';
             return;
+        }
+        if (($draft['ky'] ?? null) !== $ky) {
+            throw new Exception('Kỳ tuyển sinh đã thay đổi. Hãy tải lại file cho kỳ đang chọn.');
         }
         if (isset($_POST['confirmImport'])) {
             $previewResult = $import->process('truong', $ky, $draft['rows'], false);
@@ -74,12 +79,13 @@ try {
 }
 
 $draft = $_SESSION[$key] ?? null;
-if (!isset($draft['version'])) $draft = null;
+if (!isset($draft['version']) || ($draft['ky'] ?? null) !== $ky) $draft = null;
 ?>
 <?php moHopThoai('nhap-danh-muc-truong', 'Nhập nhanh danh mục trường', $url, true, true); ?>
 <?php if ($msg !== '') tb($msg); ?>
 <?php if ($error !== '') tb($error); ?>
     <p><a href="mau/truong.xlsx" download>Tải file mẫu Excel</a></p>
+    <p class="muted">Cột <strong>capacity</strong> là sức chứa của trường THPT đang hoạt động trong kỳ đang chọn. Có thể để trống.</p>
     <form method="post" action="<?php echo esc($importUrl); ?>" enctype="multipart/form-data" class="upload">
         <?php token(); ?>
         <input type="file" name="file" accept=".xlsx" aria-label="File Excel danh mục trường" required>

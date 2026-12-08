@@ -7,7 +7,7 @@ if (!defined('APP_ENTRY')) {
 include_once 'controller/cTruong.php';
 $p = new clsCTruong();
 $dsKy = dsKy();
-$ky = chonKy($dsKy);
+$ky = chonKy($dsKy, !isset($_GET['ky']), uuTienDangDienRa: true);
 $coKy = $dsKy->num_rows > 0;
 $type = ($_GET['type'] ?? 'THPT') === 'THCS' ? 'THCS' : 'THPT';
 $keyword = is_string($_GET['keyword'] ?? null) ? trim($_GET['keyword']) : '';
@@ -26,9 +26,8 @@ if (isset($_POST['save'])) {
             'create' => 'Đã thêm trường vào danh mục.',
             'update' => 'Cập nhật trường thành công.',
             'delete' => 'Xóa trường thành công.',
-            'capacity' => 'Đã lưu khả năng tiếp nhận.',
         ][$act];
-        if ($act !== 'capacity') $type = trim($_POST['type']);
+        $type = trim($_POST['type']);
         $mode = 'list';
     } catch (Throwable $e) {
         $submitted = array_filter($_POST, 'is_string');
@@ -42,7 +41,7 @@ $tabUrl = $baseUrl . '&type=' . urlencode($type);
 $url = $tabUrl . $searchQuery;
 $record = null;
 if (in_array($mode, ['view', 'edit', 'delete'], true)) {
-    $record = $p->getID(is_string($id) ? $id : '', $type)->fetch_assoc();
+    $record = $p->getID(is_string($id) ? $id : '', $type, $ky)->fetch_assoc();
     if (!$record) {
         $error = 'Không tìm thấy trường trong danh mục đã chọn.';
         $mode = 'list';
@@ -101,6 +100,11 @@ if ($mode === 'import') {
                 ] as $label => $value) { ?>
                     <label><?php echo esc($label); ?><input disabled value="<?php echo esc($value); ?>"></label>
                 <?php } ?>
+                <?php if ($type === 'THPT' && $ky !== '' && $mode === 'view') { ?>
+                    <label>Khả năng tiếp nhận theo kỳ
+                        <input disabled value="<?php echo esc($record['sucChua'] ?? 'Chưa thiết lập'); ?>">
+                    </label>
+                <?php } ?>
             </div>
             <?php if ($mode === 'delete') { ?>
                 <form method="post" class="tools">
@@ -124,11 +128,13 @@ if ($mode === 'import') {
             'type' => $type, 'id' => $record['maTruong'] ?? '', 'name' => $record['tenTruong'] ?? '',
             'address' => $record['diaChi'] ?? '', 'phone' => $record['soDienThoai'] ?? '',
             'email' => $record['email'] ?? '', 'status' => $record['trangThai'] ?? 'Hoạt động',
+            'capacity' => $record['sucChua'] ?? '',
         ];
+        $hienSucChua = $fields['type'] === 'THPT' && $fields['status'] === 'Hoạt động';
         ?>
         <?php moHopThoai('thao-tac-truong', $edit ? 'Cập nhật trường' : 'Thêm trường', $url); ?>
         <?php if ($error !== '') tb($error); ?>
-        <form method="post">
+        <form method="post" data-school-form>
             <?php token(); ?>
             <input type="hidden" name="act" value="<?php echo $edit ? 'update' : 'create'; ?>">
             <?php if ($edit) { ?>
@@ -169,6 +175,12 @@ if ($mode === 'import') {
                         <?php } ?>
                     </select>
                 </label>
+                <?php if ($ky !== '') { ?>
+                    <label data-school-capacity <?php if (!$hienSucChua) echo 'hidden'; ?>>Khả năng tiếp nhận theo kỳ
+                        <input type="number" name="capacity" min="1" max="2147483647" step="1"
+                            value="<?php echo esc($fields['capacity']); ?>" <?php if (!$hienSucChua) echo 'disabled'; ?>>
+                    </label>
+                <?php } ?>
             </div>
             <div class="tools">
                 <button type="submit" name="save" value="1"><?php echo $edit ? 'Lưu thay đổi' : 'Thêm trường'; ?></button>
@@ -222,24 +234,5 @@ if ($mode === 'import') {
                 </table>
             </div>
         </section>
-        <form class="panel so-form" method="post">
-            <?php token(); ?>
-            <input type="hidden" name="act" value="capacity">
-            <h2>Khả năng tiếp nhận</h2>
-            <?php if ($ky === '') { ?><p class="muted">Chọn kỳ tuyển sinh để lưu khả năng tiếp nhận.</p><?php } ?>
-            <label>Trường THPT
-                <select name="id" required <?php if ($ky === '') echo 'disabled'; ?>>
-                    <option value="">Chọn trường</option>
-                    <?php $schools = $p->getTruongTHPT();
-                    while ($school = $schools->fetch_assoc()) { ?>
-                        <option value="<?php echo esc($school['maTruong']); ?>"><?php echo esc($school['tenTruong'] . ' (' . $school['maTruong'] . ')'); ?></option>
-                    <?php } ?>
-                </select>
-            </label>
-            <label>Khả năng tiếp nhận theo kỳ
-                <input type="number" name="capacity" min="1" step="1" required <?php if ($ky === '') echo 'disabled'; ?>>
-            </label>
-            <button type="submit" name="save" value="1" <?php if ($ky === '') echo 'disabled'; ?>>Lưu</button>
-        </form>
     <?php } ?>
 </div>

@@ -30,6 +30,8 @@ if (isset($_POST['save']) && !in_array($page, ['tracuu', 'thongke'], true)) {
             tb('Xóa phân công chấm thi thành công.');
         } elseif ($page === 'congbo' && ($_POST['act'] ?? '') === 'publish') {
             tb('Đã công bố kết quả xét tuyển.');
+        } elseif ($page === 'congbo' && ($_POST['act'] ?? '') === 'publishscore') {
+            tb('Đã công bố điểm thi.');
         } else {
             tb('Đã lưu thao tác thành công.');
         }

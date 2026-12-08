@@ -7,9 +7,10 @@ class clsMQLPK
     private function scope($con, $ns, bool $docLichSu = false)
     {
         if ($ns === null || $ns === '') return '0=1';
+        $trangThaiKy = trangThaiKySQL($con, 'ky');
         $s = q($con, $ns);
         $hoiDongHopLe = $docLichSu ? "(hd.trangThai='Đang hoạt động' OR EXISTS (
-            SELECT 1 FROM KyTuyenSinh ky WHERE ky.maKyTuyenSinh=p.maKyTuyenSinh AND ky.trangThai='Đã kết thúc'
+            SELECT 1 FROM KyTuyenSinh ky WHERE ky.maKyTuyenSinh=p.maKyTuyenSinh AND $trangThaiKy='Đã kết thúc'
         ))" : "hd.trangThai='Đang hoạt động'";
         // Khi đơn đã có người chấm, chỉ hội đồng được phân công mới được xem.
         return "EXISTS (
@@ -36,18 +37,20 @@ class clsMQLPK
     {
         $p = new clsKetNoi();
         $con = $p->moketnoi();
+        $trangThaiKy = trangThaiKySQL($con, 'k');
         $s = q($con, $ns);
         $sql = "SELECT DISTINCT k.* FROM KyTuyenSinh k
                        JOIN PhanCong p ON p.maKyTuyenSinh=k.maKyTuyenSinh
                        JOIN HoiDong hd ON hd.maHoiDong=p.maHoiDong
                        WHERE p.maNhanSu=$s AND p.trangThai<>'Đã hủy' AND hd.loaiHoiDong='Phúc khảo'
-                         AND (hd.trangThai='Đang hoạt động' OR k.trangThai='Đã kết thúc')
+                         AND (hd.trangThai='Đang hoạt động' OR $trangThaiKy='Đã kết thúc')
                        ORDER BY k.namTuyenSinh DESC";
         $re = $con->query($sql);
         $p->dongketnoi($con);
         return $re;
     }
     // Lọc yêu cầu phúc khảo theo kỳ, môn, trạng thái hoặc mã yêu cầu.
+    // DEMO UC23 — Lọc theo kỳ, môn, trạng thái hoặc mã đơn. scope() giới hạn theo phân công của tài khoản.
     public function selectAllPK($ns, $ky, $mon = '', $tt = '', $id = '')
     {
         $p = new clsKetNoi();
@@ -56,9 +59,10 @@ class clsMQLPK
         $m = q($con, $mon);
         $t = q($con, $tt);
         $i = q($con, $id);
+        $trangThaiKy = trangThaiKySQL($con, 'ky');
         $scope = $this->scope($con, $ns, true);
         $sql = "SELECT d.*,b.maPhach,b.maMonThi,b.maKyTuyenSinh,COALESCE(d.diemLucDangKy,b.diemSo) diemCongBo,mt.tenMonThi,
-                       (ky.trangThai='Đã kết thúc' OR ky.trangThaiCongBoKetQua=1) AS chiXem
+                       ($trangThaiKy='Đã kết thúc' OR ky.trangThaiCongBoKetQua=1) AS chiXem
                        FROM DonPhucKhao d
                        JOIN BaiThi b ON b.maBaiThi=d.maBaiThi
                        JOIN KyTuyenSinh ky ON ky.maKyTuyenSinh=b.maKyTuyenSinh
@@ -150,15 +154,17 @@ class clsMQLPK
         $i = q($con, $id);
         $k = q($con, $ky);
         $scope = $nhapTheoPhach ? '1=1' : $this->scope($con, $ns);
+        $trangThaiKy = trangThaiKySQL($con, 'k');
         if (!$conn) $con->begin_transaction();
         try {
-            $r = $con->query("SELECT d.trangThai,b.maMonThi,(k.trangThai='Đã kết thúc' OR k.trangThaiCongBoKetQua=1) AS chiXem FROM DonPhucKhao d
+            $r = $con->query("SELECT d.trangThai,b.maMonThi,($trangThaiKy='Đã kết thúc' OR k.trangThaiCongBoKetQua=1) AS chiXem FROM DonPhucKhao d
                        JOIN BaiThi b ON b.maBaiThi=d.maBaiThi
                        JOIN KyTuyenSinh k ON k.maKyTuyenSinh=b.maKyTuyenSinh
                        WHERE d.maYeuCau=$i AND b.maKyTuyenSinh=$k AND $scope FOR UPDATE")->fetch_assoc();
             if (!$r) {
                 throw new Exception('Yêu cầu ngoài phạm vi quản lý.');
             }
+            // DEMO UC23 — Kỳ đã kết thúc hoặc đã công bố kết quả thì chỉ cho xem.
             if ($r['chiXem']) {
                 throw new Exception('Phúc khảo của năm học này đã khóa.');
             }
@@ -169,6 +175,7 @@ class clsMQLPK
                 nhatKy($con, 'Xóa phân công phúc khảo', 'DonPhucKhao', $id);
             } elseif ($act === 'receive') {
                 // Tiếp nhận: chuyển đơn từ Đã gửi sang Đã tiếp nhận.
+                // DEMO UC23 — Tiếp nhận: chỉ đơn Đã gửi mới chuyển sang Đã tiếp nhận.
                 if ($r['trangThai'] !== 'Đã gửi') {
                     throw new Exception('Yêu cầu không còn chờ xử lý.');
                 }
@@ -182,31 +189,36 @@ class clsMQLPK
                     throw new Exception('Phải chọn 02 người chấm khác nhau.');
                 }
                 $ds = $con->query($this->nguoiChamSQL($con, $ns, $ky, $r['maMonThi']) . ' FOR UPDATE');
-                // Tìm hai người chấm trong danh sách đủ điều kiện.
-                $a = null;
-                $b = null;
-                while ($n = $ds->fetch_assoc()) {
-                    if ($n['maPhanCong'] == $pc1) {
-                        $a = $n;
+                // Form gửi mã phân công. Từ mã đó lấy mã nhân sự và hội đồng để đối chiếu.
+                $nguoiCham1 = null;
+                $nguoiCham2 = null;
+                while ($nguoiCham = $ds->fetch_assoc()) {
+                    if ($nguoiCham['maPhanCong'] == $pc1) {
+                        $nguoiCham1 = $nguoiCham;
                     }
-                    if ($n['maPhanCong'] == $pc2) {
-                        $b = $n;
+                    if ($nguoiCham['maPhanCong'] == $pc2) {
+                        $nguoiCham2 = $nguoiCham;
                     }
                 }
-                if ($a && $b && $a['maNhanSu'] === $b['maNhanSu']) {
+                // Hai mã phân công có thể thuộc cùng một người, nên kiểm tra thêm mã nhân sự.
+                if ($nguoiCham1 && $nguoiCham2 && $nguoiCham1['maNhanSu'] === $nguoiCham2['maNhanSu']) {
                     throw new Exception('Phải chọn 02 người chấm khác nhau.');
                 }
-                if (!$a || !$b || $a['maHoiDong'] !== $b['maHoiDong']) {
+                // Cả hai phải có trong danh sách đủ điều kiện của môn và cùng hội đồng.
+                if (!$nguoiCham1 || !$nguoiCham2 || $nguoiCham1['maHoiDong'] !== $nguoiCham2['maHoiDong']) {
                     throw new Exception('Hai người chấm phải khác nhau, hợp lệ và cùng hội đồng.');
                 }
                 if ($act === 'replace') $this->xoaCapChuaCham($con, $i);
-                // Lưu hai người chấm và chuyển đơn sang Đang chấm trong cùng một giao dịch.
-                $ns1 = q($con, $a['maNhanSu']);
-                $ns2 = q($con, $b['maNhanSu']);
-                $pc1 = q($con, $a['maPhanCong']);
-                $pc2 = q($con, $b['maPhanCong']);
-                $con->query("INSERT INTO PhanCongPhucKhao(maYeuCau,viTri,maNhanSu,maPhanCong) VALUES($i,1,$ns1,$pc1)");
-                $con->query("INSERT INTO PhanCongPhucKhao(maYeuCau,viTri,maNhanSu,maPhanCong) VALUES($i,2,$ns2,$pc2)");
+                // DEMO UC23 — Hai bản ghi PhanCongPhucKhao và trạng thái Đang chấm được lưu trong cùng một giao dịch.
+                $ns1 = q($con, $nguoiCham1['maNhanSu']);
+                $ns2 = q($con, $nguoiCham2['maNhanSu']);
+                $pc1 = q($con, $nguoiCham1['maPhanCong']);
+                $pc2 = q($con, $nguoiCham2['maPhanCong']);
+                $gioPhanCong = gioHeThongSQL($con);
+                $con->query("INSERT INTO PhanCongPhucKhao(maYeuCau,viTri,maNhanSu,maPhanCong,ngayPhanCong)
+                             VALUES($i,1,$ns1,$pc1,$gioPhanCong)");
+                $con->query("INSERT INTO PhanCongPhucKhao(maYeuCau,viTri,maNhanSu,maPhanCong,ngayPhanCong)
+                             VALUES($i,2,$ns2,$pc2,$gioPhanCong)");
                 $con->query("UPDATE DonPhucKhao SET trangThai='Đang chấm' WHERE maYeuCau=$i");
                 nhatKy($con, 'Phân công phúc khảo', 'DonPhucKhao', $id);
             }

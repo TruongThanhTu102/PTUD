@@ -7,6 +7,7 @@ function hienThiChiTietHoSo($hoSo, $urlHoSo, $urlDanhSach, $choPhepSua, $duLieuS
         return;
     }
 
+    // DEMO UC03 — Một biểu mẫu dùng cho cả Xem và Sửa. $choPhepSua quyết định chế độ.
     $chiXem = !$choPhepSua;
     // Giữ lại dữ liệu đã nhập khi cập nhật thất bại.
     $duLieuHienThi = $hoSo;

@@ -99,7 +99,7 @@ $showTimeline = in_array($role, ['TS', 'ADMIN', 'SO', 'THPT'], true);
                         if (empty($kyDangXem[$tu]) || empty($kyDangXem[$den])) continue;
                         $batDau = strtotime($kyDangXem[$tu]);
                         $ketThuc = strtotime($kyDangXem[$den] . ($coGio ? '' : ' 23:59:59'));
-                        $homNay = time();
+                        $homNay = DongHoHeThong::hienTai()->getTimestamp();
                         if ($homNay < $batDau) {
                             $tinhTrang = 'Sắp tới';
                             $lop = 'upcoming';

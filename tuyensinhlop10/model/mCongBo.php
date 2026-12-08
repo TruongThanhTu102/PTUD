@@ -23,26 +23,14 @@ class clsMCongBo
                     if (!$row) {
                         throw new Exception('Kỳ không tồn tại.');
                     }
+                    // DEMO UC08 — Công bố điểm thi để thí sinh đăng ký phúc khảo khi đến hạn.
                     if ($act === 'publishscore') {
-                        if ($row['trangThaiCongBoDiem']) {
-                            throw new Exception('Điểm thi đã được công bố.');
+                        $loi = $this->loiCongBoDiem($c, $k, $row, DongHoHeThong::hienTai()->format('Y-m-d H:i:s'));
+                        if ($loi) {
+                            throw new Exception(implode(' ', $loi));
                         }
-                        $lich = $c->query("SELECT MAX(DATE_ADD(TIMESTAMP(ngayThi,gioBatDau),
-                            INTERVAL thoiGianLamBai MINUTE)) AS ketThuc FROM LichThi WHERE maKyTuyenSinh=$k")->fetch_assoc();
-                        if (!$lich['ketThuc'] || strtotime($lich['ketThuc']) > time()) {
-                            throw new Exception('Chưa kết thúc các buổi thi của kỳ.');
-                        }
-                        if (!$c->query("SELECT maBaiThi FROM BaiThi WHERE maKyTuyenSinh=$k LIMIT 1")->num_rows ||
-                            $c->query("SELECT maBaiThi FROM BaiThi WHERE maKyTuyenSinh=$k
-                                AND trangThai<>'Vắng thi' AND (trangThai<>'Đã chấm' OR diemSo IS NULL) LIMIT 1")->num_rows ||
-                            $c->query("SELECT h.maHoSo FROM HoSoTuyenSinh h
-                                JOIN LichThi l ON l.maKyTuyenSinh=h.maKyTuyenSinh
-                                LEFT JOIN BaiThi b ON b.maHoSo=h.maHoSo AND b.maMonThi=l.maMonThi AND b.maKyTuyenSinh=l.maKyTuyenSinh
-                                WHERE h.maKyTuyenSinh=$k AND h.daDuThi=1 AND h.trangThai<>'Đã hủy'
-                                  AND b.maBaiThi IS NULL LIMIT 1")->num_rows) {
-                            throw new Exception('Chưa có đủ bài thi hoặc còn bài thi chưa chấm.');
-                        }
-                        $c->query("UPDATE KyTuyenSinh SET trangThaiCongBoDiem=1,ngayCongBoDiem=NOW() WHERE maKyTuyenSinh=$k");
+                        $gioCongBo = gioHeThongSQL($c);
+                        $c->query("UPDATE KyTuyenSinh SET trangThaiCongBoDiem=1,ngayCongBoDiem=$gioCongBo WHERE maKyTuyenSinh=$k");
                         break;
                     }
                     if ($row['trangThaiCongBoKetQua']) {
@@ -50,7 +38,7 @@ class clsMCongBo
                     }
                     // Chỉ cho phép cập nhật thủ công kết quả hoặc trạng thái kiểm tra khi đủ điều kiện.
                     if (in_array($act, ['result', 'check'], true)) {
-                        if (!$row['trangThaiCongBoDiem'] || strtotime($row['ngayBatDauXetTuyen']) > time()) {
+                        if (!$row['trangThaiCongBoDiem'] || strtotime($row['ngayBatDauXetTuyen']) > DongHoHeThong::hienTai()->getTimestamp()) {
                             throw new Exception('Chưa đến giai đoạn xét tuyển hoặc điểm chưa công bố.');
                         }
                         if ($c->query("SELECT d.maYeuCau FROM DonPhucKhao d JOIN BaiThi b USING(maBaiThi) WHERE b.maKyTuyenSinh=$k AND d.trangThai NOT IN ('Đã hoàn thành','Từ chối')")->num_rows) {
@@ -70,7 +58,8 @@ class clsMCongBo
                         if ($data['result'] === 'Đậu' && $c->query("SELECT maKetQua FROM KetQuaXetTuyen WHERE maHoSo=$hs AND ketQua='Đậu' AND maNguyenVong<>$id")->num_rows) {
                             throw new Exception('Hồ sơ đã có nguyện vọng trúng tuyển.');
                         }
-                        $c->query("INSERT INTO KetQuaXetTuyen(maKetQua,maNguyenVong,maHoSo,tongDiem,ketQua) VALUES($new,$id,$hs,{$v['score']},{$v['result']}) ON DUPLICATE KEY UPDATE tongDiem=VALUES(tongDiem),ketQua=VALUES(ketQua),daKiemTra=0");
+                        $gioXet = gioHeThongSQL($c);
+                        $c->query("INSERT INTO KetQuaXetTuyen(maKetQua,maNguyenVong,maHoSo,tongDiem,ketQua,ngayXet) VALUES($new,$id,$hs,{$v['score']},{$v['result']},$gioXet) ON DUPLICATE KEY UPDATE tongDiem=VALUES(tongDiem),ketQua=VALUES(ketQua),daKiemTra=0");
                         break;
                     }
                     if ($act === 'check') {
@@ -80,41 +69,29 @@ class clsMCongBo
                        WHERE n.maKyTuyenSinh=$k AND q.maKetQua=$id");
                         break;
                     }
+                    // DEMO UC09 / UC23 — Sau công bố kết quả xét tuyển, UC09 đọc kết quả và UC23 chỉ xem.
                     if ($act !== 'publish') {
                         throw new Exception('Thao tác công bố không hợp lệ.');
                     }
-                    if (!$row['trangThaiCongBoDiem'] || strtotime($row['ngayBatDauXetTuyen']) > time() ||
-                        strtotime($row['ngayKetThucPhucKhao']) >= time()) {
-                        throw new Exception('Chỉ công bố kết quả sau khi đã công bố điểm, hết hạn phúc khảo và đến giai đoạn xét tuyển.');
-                    }
-                    if (!$c->query("SELECT maNguyenVong FROM NguyenVong WHERE maKyTuyenSinh=$k")->num_rows) {
-                        throw new Exception('Kết quả xét tuyển chưa đầy đủ.');
-                    }
                     $ketQuaTinh = $this->tinhKetQuaTuDiemThi($c, $ky);
-                    foreach ($ketQuaTinh as $ketQua) {
-                        if (!$ketQua['duDiemThi']) {
-                            throw new Exception('Điểm thi chưa đầy đủ để tính kết quả xét tuyển.');
-                        }
-                        if (!$ketQua['duDiemChuan']) {
-                            throw new Exception('Chưa có điểm chuẩn cho tất cả nguyện vọng.');
-                        }
+                    $loi = $this->loiCongBoKetQua($c, $k, $row, $ketQuaTinh, DongHoHeThong::hienTai()->format('Y-m-d H:i:s'));
+                    if ($loi) {
+                        throw new Exception(implode(' ', $loi));
                     }
                     $c->query("UPDATE KetQuaXetTuyen q
                                JOIN NguyenVong n USING(maNguyenVong)
                                SET q.ketQua='Không đậu',q.daKiemTra=1
                                WHERE n.maKyTuyenSinh=$k");
+                    $gioXet = gioHeThongSQL($c);
                     foreach ($ketQuaTinh as $ketQua) {
                         $maKetQua = q($c, maMoi('KQ'));
                         $maNguyenVong = q($c, $ketQua['maNguyenVong']);
                         $maHoSo = q($c, $ketQua['maHoSo']);
                         $tongDiem = q($c, number_format($ketQua['tongDiem'], 2, '.', ''));
                         $ketQuaSql = q($c, $ketQua['ketQua']);
-                        $c->query("INSERT INTO KetQuaXetTuyen(maKetQua,maNguyenVong,maHoSo,tongDiem,ketQua,daKiemTra)
-                                   VALUES($maKetQua,$maNguyenVong,$maHoSo,$tongDiem,$ketQuaSql,1)
+                        $c->query("INSERT INTO KetQuaXetTuyen(maKetQua,maNguyenVong,maHoSo,tongDiem,ketQua,daKiemTra,ngayXet)
+                                   VALUES($maKetQua,$maNguyenVong,$maHoSo,$tongDiem,$ketQuaSql,1,$gioXet)
                                    ON DUPLICATE KEY UPDATE tongDiem=VALUES(tongDiem),ketQua=VALUES(ketQua),daKiemTra=1");
-                    }
-                    if ($c->query("SELECT h.maHoSo FROM HoSoTuyenSinh h WHERE h.maKyTuyenSinh=$k AND h.trangThai<>'Đã hủy' AND h.trangThaiDuThi='Dự thi' AND h.daDuThi=1 AND NOT EXISTS(SELECT 1 FROM NguyenVong n WHERE n.maHoSo=h.maHoSo)")->num_rows) {
-                        throw new Exception('Kết quả xét tuyển chưa đầy đủ.');
                     }
                     if ($c->query("SELECT n.maNguyenVong FROM NguyenVong n
                        LEFT JOIN KetQuaXetTuyen q USING(maNguyenVong)
@@ -127,21 +104,21 @@ class clsMCongBo
                        WHERE n.maKyTuyenSinh=$k AND (q.daKiemTra=0 OR d.diemChuan IS NULL)")->num_rows) {
                         throw new Exception('Còn kết quả chưa được kiểm tra hoặc thiếu điểm chuẩn.');
                     }
-                    if ($c->query("SELECT d.maYeuCau FROM DonPhucKhao d
-                       JOIN BaiThi b USING(maBaiThi)
-                       WHERE b.maKyTuyenSinh=$k AND d.trangThai NOT IN ('Đã hoàn thành','Từ chối')")->num_rows) {
-                        throw new Exception('Còn yêu cầu phúc khảo chưa hoàn thành.');
-                    }
                     if ($c->query("SELECT c.maChiTieu FROM v_ChiTieu c WHERE c.maKyTuyenSinh=$k AND c.soDaTuyen>c.soLuongChiTieu")->num_rows) {
                         throw new Exception('Vượt chỉ tiêu.');
                     }
                     $c->query("UPDATE KetQuaXetTuyen q JOIN NguyenVong n USING(maNguyenVong) SET q.trangThai='Đã công bố' WHERE n.maKyTuyenSinh=$k");
-                    $c->query("UPDATE KyTuyenSinh SET trangThaiCongBoKetQua=1,ngayCongBoKetQua=NOW() WHERE maKyTuyenSinh=$k");
+                    $gioCongBo = gioHeThongSQL($c);
+                    $c->query("UPDATE KyTuyenSinh SET trangThaiCongBoKetQua=1,ngayCongBoKetQua=$gioCongBo WHERE maKyTuyenSinh=$k");
                     break;
                 default:
                     throw new Exception('Thao tác không hợp lệ.');
             }
-            nhatKy($c, $page . ' - ' . $act, 'NghiepVu', $data['id'] ?? $ky);
+            if (in_array($act, ['publishscore', 'publish'], true)) {
+                nhatKy($c, $page . ' - ' . $act, 'KyTuyenSinh', $ky);
+            } else {
+                nhatKy($c, $page . ' - ' . $act, 'NghiepVu', $data['id'] ?? $ky);
+            }
             if (!$conn) {
                 $c->commit();
             }
@@ -157,6 +134,118 @@ class clsMCongBo
             }
         }
     }
+    // Các điều kiện này dùng chung khi hiển thị nút và khi xử lý POST.
+    private function loiCongBoDiem($con, $k, $ky, $hienTai)
+    {
+        if ($ky['trangThaiCongBoDiem']) {
+            return ['Điểm thi đã được công bố.'];
+        }
+        $loi = [];
+        if (!$ky['duKienCongBoDiem']) {
+            $loi[] = 'Chưa thiết lập thời gian dự kiến công bố điểm thi.';
+        } elseif ($hienTai < $ky['duKienCongBoDiem']) {
+            $loi[] = 'Chưa đến thời gian công bố điểm thi.';
+        }
+        $lich = $con->query("SELECT MAX(DATE_ADD(TIMESTAMP(ngayThi,gioBatDau),
+                INTERVAL thoiGianLamBai MINUTE)) AS ketThuc FROM LichThi WHERE maKyTuyenSinh=$k")->fetch_assoc();
+        if (!$lich['ketThuc']) {
+            $loi[] = 'Chưa thiết lập lịch thi của kỳ.';
+        } elseif ($hienTai < $lich['ketThuc']) {
+            $loi[] = 'Chưa kết thúc các buổi thi của kỳ.';
+        }
+
+        // Quy trình chấm hiện tại lưu điểm cuối cùng trực tiếp trên bài thi.
+        if (!$con->query("SELECT 1 FROM BaiThi WHERE maKyTuyenSinh=$k LIMIT 1")->num_rows ||
+            $con->query("SELECT 1 FROM HoSoTuyenSinh h
+                JOIN LichThi l ON l.maKyTuyenSinh=h.maKyTuyenSinh
+                LEFT JOIN BaiThi b ON b.maHoSo=h.maHoSo AND b.maMonThi=l.maMonThi AND b.maKyTuyenSinh=l.maKyTuyenSinh
+                WHERE h.maKyTuyenSinh=$k AND h.daDuThi=1 AND h.trangThai<>'Đã hủy'
+                  AND b.maBaiThi IS NULL LIMIT 1")->num_rows) {
+            $loi[] = 'Chưa có đủ bài thi theo lịch thi của kỳ.';
+        }
+        if ($con->query("SELECT 1 FROM BaiThi WHERE maKyTuyenSinh=$k AND trangThai<>'Vắng thi'
+                AND (trangThai<>'Đã chấm' OR diemSo IS NULL OR diemSo NOT BETWEEN 0 AND 10) LIMIT 1")->num_rows) {
+            $loi[] = 'Còn bài thi chưa chấm xong hoặc chưa có điểm hợp lệ.';
+        }
+        return $loi;
+    }
+
+    private function loiCongBoKetQua($con, $k, $ky, $ketQua, $hienTai)
+    {
+        if ($ky['trangThaiCongBoKetQua']) {
+            return ['Kết quả xét tuyển đã được công bố.'];
+        }
+        $loi = [];
+        if (!$ky['duKienCongBoKetQua']) {
+            $loi[] = 'Chưa thiết lập thời gian dự kiến công bố kết quả xét tuyển.';
+        } elseif ($hienTai < $ky['duKienCongBoKetQua']) {
+            $loi[] = 'Chưa đến thời gian công bố kết quả xét tuyển.';
+        }
+        if (!$ky['trangThaiCongBoDiem']) {
+            $loi[] = 'Điểm thi chưa được công bố.';
+        }
+        if ($hienTai <= $ky['ngayKetThucPhucKhao']) {
+            $loi[] = 'Chưa kết thúc thời gian phúc khảo.';
+        }
+        if ($hienTai < $ky['ngayBatDauXetTuyen']) {
+            $loi[] = 'Chưa đến giai đoạn xét tuyển.';
+        }
+        if ($con->query("SELECT 1 FROM DonPhucKhao d JOIN BaiThi b USING(maBaiThi)
+                WHERE b.maKyTuyenSinh=$k AND d.trangThai NOT IN ('Đã hoàn thành','Từ chối') LIMIT 1")->num_rows) {
+            $loi[] = 'Còn yêu cầu phúc khảo chưa hoàn thành.';
+        }
+        if (!$ketQua) {
+            $loi[] = 'Chưa có nguyện vọng để xét tuyển.';
+        }
+        if ($con->query("SELECT 1 FROM HoSoTuyenSinh h WHERE h.maKyTuyenSinh=$k
+                AND h.trangThai<>'Đã hủy' AND h.trangThaiDuThi='Dự thi' AND h.daDuThi=1
+                AND NOT EXISTS(SELECT 1 FROM NguyenVong n WHERE n.maHoSo=h.maHoSo) LIMIT 1")->num_rows) {
+            $loi[] = 'Còn hồ sơ dự thi chưa có nguyện vọng.';
+        }
+
+        $thieuDiemThi = false;
+        $thieuDiemChuan = false;
+        $soTrungTuyen = [];
+        foreach ($ketQua as $dong) {
+            $thieuDiemThi = $thieuDiemThi || !$dong['duDiemThi'];
+            $thieuDiemChuan = $thieuDiemChuan || !$dong['duDiemChuan'];
+            if ($dong['ketQua'] === 'Đậu') {
+                $maTruong = $dong['maTruong'];
+                $soTrungTuyen[$maTruong] = ($soTrungTuyen[$maTruong] ?? 0) + 1;
+            }
+        }
+        if ($thieuDiemThi) {
+            $loi[] = 'Điểm thi chưa đầy đủ để tính kết quả xét tuyển.';
+        }
+        if ($thieuDiemChuan) {
+            $loi[] = 'Chưa có điểm chuẩn cho tất cả nguyện vọng.';
+        }
+        if ($soTrungTuyen) {
+            foreach ($con->query("SELECT maTruong,soLuongChiTieu FROM ChiTieuTuyenSinh WHERE maKyTuyenSinh=$k") as $chiTieu) {
+                if (($soTrungTuyen[$chiTieu['maTruong']] ?? 0) > $chiTieu['soLuongChiTieu']) {
+                    $loi[] = 'Số thí sinh trúng tuyển vượt chỉ tiêu của trường ' . $chiTieu['maTruong'] . '.';
+                }
+            }
+        }
+        return $loi;
+    }
+
+    public function kiemTraCongBo($maKy, $ky, $ketQua)
+    {
+        $p = new clsKetNoi();
+        $con = $p->moketnoi();
+        try {
+            $k = q($con, $maKy);
+            $hienTai = DongHoHeThong::hienTai()->format('Y-m-d H:i:s');
+            return [
+                'diem' => $this->loiCongBoDiem($con, $k, $ky, $hienTai),
+                'ketQua' => $this->loiCongBoKetQua($con, $k, $ky, $ketQua, $hienTai),
+            ];
+        } finally {
+            $p->dongketnoi($con);
+        }
+    }
+
     private function tinhKetQuaTuDiemThi($con, $maKy)
     {
         $k = q($con, $maKy);
@@ -231,6 +320,7 @@ class clsMCongBo
                 $rows[] = [
                     'maNguyenVong' => $nguyenVong['maNguyenVong'],
                     'maHoSo' => $nguyenVong['maHoSo'],
+                    'maTruong' => $nguyenVong['maTruong'],
                     'soThiSinh' => $nguyenVong['soThiSinh'],
                     'hoTen' => $nguyenVong['hoTen'],
                     'tenTruong' => $nguyenVong['tenTruong'],

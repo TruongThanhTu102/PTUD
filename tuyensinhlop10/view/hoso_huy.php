@@ -8,6 +8,7 @@ function hienThiHuyHoSo($hoSo, $urlDanhSach, $loi, $lyDoChon, $lyDoNhap, $danhSa
     }
     // Hồ sơ đã hủy hoặc đã có nguyện vọng chỉ hiển thị thông tin, không hiện nút xác nhận hủy.
     $daHuy = $hoSo['trangThai'] === 'Đã hủy';
+    // DEMO UC03 — Hồ sơ đã hủy hoặc đã có nguyện vọng thì ẩn nút hủy. Model kiểm tra lại lúc lưu.
     $coTheHuy = !$daHuy && !$hoSo['daCoNguyenVong'];
 ?>
     <h1>Hủy hồ sơ tuyển sinh</h1>

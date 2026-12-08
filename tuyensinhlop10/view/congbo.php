@@ -2,7 +2,7 @@
 if (!defined('APP_ENTRY')) exit;
 
 include_once 'controller/cCongBo.php';
-$p = new clsCCongBo();
+$p = new clsCCongBo($role, $quyen);
 include 'view/so_chung.php';
 $r = $p->getKy($ky)->fetch_assoc();
 if (!$r) {
@@ -14,9 +14,11 @@ if (!$r) {
 $urlCongBo = '?' . http_build_query(['page' => $page, 'ky' => $ky]);
 $diemDaCongBo = (bool)$r['trangThaiCongBoDiem'];
 $ketQuaDaCongBo = (bool)$r['trangThaiCongBoKetQua'];
-$daDenXetTuyen = strtotime($r['ngayBatDauXetTuyen']) <= time() && strtotime($r['ngayKetThucPhucKhao']) < time();
 $ketQua = $p->getAllKQ($ky);
-$thieuThongTin = array_filter($ketQua, fn($item) => $item['ketQua'] === null);
+$loiCongBo = $p->kiemTraCongBo($ky, $r, $ketQua);
+$dinhDangGio = static function ($moc, $macDinh) {
+    return $moc ? date('H:i d/m/Y', strtotime($moc)) : $macDinh;
+};
 ?>
 <div class="workflow-stack">
     <section class="panel">
@@ -24,23 +26,35 @@ $thieuThongTin = array_filter($ketQua, fn($item) => $item['ketQua'] === null);
             <h2>Điểm thi</h2>
             <span class="pill"><?php echo $diemDaCongBo ? 'Đã công bố' : 'Chưa công bố'; ?></span>
         </div>
+        <p>Thời gian dự kiến công bố <strong><?php echo esc($dinhDangGio($r['duKienCongBoDiem'], 'Chưa thiết lập')); ?></strong></p>
         <?php if ($diemDaCongBo) { ?>
-            <p class="muted">Đã công bố lúc <?php echo esc(date('H:i d/m/Y', strtotime($r['ngayCongBoDiem']))); ?>.</p>
+            <p>Thời gian công bố thực tế <strong><?php echo esc($dinhDangGio($r['ngayCongBoDiem'], 'Chưa ghi nhận')); ?></strong></p>
         <?php } else { ?>
-            <p>Thí sinh có thể tra cứu điểm sau khi Hội đồng chấm thi đã nhập đủ điểm và Sở xác nhận công bố.</p>
-            <form method="post" action="<?php echo esc($urlCongBo); ?>" onsubmit="return confirm('Công bố điểm thi của kỳ đã chọn?')">
+            <?php if ($loiCongBo['diem']) { ?>
+                <ul class="alert error" id="loi-cong-bo-diem">
+                    <?php foreach ($loiCongBo['diem'] as $loi) { ?><li><?php echo esc($loi); ?></li><?php } ?>
+                </ul>
+            <?php } ?>
+            <?php if ($p->coQuyenCongBo()) { ?>
+            <form method="post" action="<?php echo esc($urlCongBo); ?>" onsubmit="return confirm('Bạn có chắc chắn muốn công bố điểm thi của kỳ tuyển sinh này không?')">
                 <?php token(); ?>
                 <input type="hidden" name="act" value="publishscore">
-                <button name="save" value="1">Công bố điểm thi</button>
+                <input type="hidden" name="kyCongBo" value="<?php echo esc($ky); ?>">
+                <button name="save" value="1"<?php if ($loiCongBo['diem']) echo ' disabled aria-describedby="loi-cong-bo-diem"'; ?>>Công bố điểm thi</button>
             </form>
+            <?php } ?>
         <?php } ?>
     </section>
 
     <section class="panel">
         <div class="list-head">
-            <h2><?php echo $ketQuaDaCongBo ? 'Kết quả xét tuyển đã công bố' : 'Kiểm tra kết quả xét tuyển'; ?></h2>
+            <h2>Kết quả xét tuyển</h2>
             <span class="pill"><?php echo $ketQuaDaCongBo ? 'Đã công bố' : 'Chưa công bố'; ?></span>
         </div>
+        <p>Thời gian dự kiến công bố <strong><?php echo esc($dinhDangGio($r['duKienCongBoKetQua'], 'Chưa thiết lập')); ?></strong></p>
+        <?php if ($ketQuaDaCongBo) { ?>
+            <p>Thời gian công bố thực tế <strong><?php echo esc($dinhDangGio($r['ngayCongBoKetQua'], 'Chưa ghi nhận')); ?></strong></p>
+        <?php } ?>
         <?php if (!$ketQua) { ?>
             <p class="muted">Chưa có danh sách nguyện vọng trong kỳ này.</p>
         <?php } else { ?>
@@ -65,14 +79,18 @@ $thieuThongTin = array_filter($ketQua, fn($item) => $item['ketQua'] === null);
                 </table>
             </div>
         <?php } ?>
-        <?php if (!$ketQuaDaCongBo && $ketQua && !$thieuThongTin && $diemDaCongBo && $daDenXetTuyen) { ?>
-            <form class="workflow-actions" method="post" onsubmit="return confirm('Xác nhận đã kiểm tra danh sách và công bố kết quả xét tuyển?')">
+        <?php if (!$ketQuaDaCongBo && $loiCongBo['ketQua']) { ?>
+            <ul class="alert error" id="loi-cong-bo-ket-qua">
+                <?php foreach ($loiCongBo['ketQua'] as $loi) { ?><li><?php echo esc($loi); ?></li><?php } ?>
+            </ul>
+        <?php } ?>
+        <?php if (!$ketQuaDaCongBo && $p->coQuyenCongBo()) { ?>
+            <form class="workflow-actions" method="post" action="<?php echo esc($urlCongBo); ?>" onsubmit="return confirm('Bạn có chắc chắn muốn công bố kết quả xét tuyển của kỳ tuyển sinh này không?')">
                 <?php token(); ?>
                 <input type="hidden" name="act" value="publish">
-                <button name="save" value="1">Công bố kết quả xét tuyển</button>
+                <input type="hidden" name="kyCongBo" value="<?php echo esc($ky); ?>">
+                <button name="save" value="1"<?php if ($loiCongBo['ketQua']) echo ' disabled aria-describedby="loi-cong-bo-ket-qua"'; ?>>Công bố kết quả xét tuyển</button>
             </form>
-        <?php } elseif (!$ketQuaDaCongBo && $thieuThongTin) { ?>
-            <p class="muted">Đảm bảo dữ liệu điểm thi và điểm chuẩn đã đầy đủ trước khi công bố kết quả.</p>
         <?php } ?>
     </section>
 </div>

@@ -32,6 +32,7 @@ try {
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         kiemTraPost();
         // UC03: đọc file để xem trước, chỉ tạo hồ sơ khi bấm xác nhận.
+        // DEMO UC03 — Xem trước đọc file vào session. Xác nhận mới gọi taoHoSoTuDanhSach() để lưu.
         if (isset($_POST['preview'])) {
             if ($ky === '') {
                 throw new Exception('Chọn kỳ tuyển sinh trước khi tải file hồ sơ.');
@@ -52,10 +53,17 @@ try {
             if (!$dotNhap || $dotNhap['ky'] !== $ky) {
                 throw new Exception('Chưa có danh sách xem trước.');
             }
-            $ketQua = $p->taoHoSoTuDanhSach($ky, $dotNhap['rows'], $dotNhap['file']);
-            $soHoSoDaTao = $ketQua[0];
-            $loiTungDong = preg_grep('/^Dòng \d+: Đã có hồ sơ$/u', $ketQua[1], PREG_GREP_INVERT);
-            $soDongDaCoHoSo = count($ketQua[1]) - count($loiTungDong);
+            // Dùng dữ liệu trong session của kỳ đang chọn để tạo hồ sơ từ danh sách đã tải.
+            [$soHoSoDaTao, $thongBaoTungDong] = $p->taoHoSoTuDanhSach($ky, $dotNhap['rows'], $dotNhap['file']);
+            // Đếm riêng dòng đã có hồ sơ. Các lỗi khác hiện kèm số dòng để sửa trong Excel.
+            $soDongDaCoHoSo = 0;
+            foreach ($thongBaoTungDong as $thongBaoDong) {
+                if (preg_match('/^Dòng \d+: Đã có hồ sơ$/u', $thongBaoDong)) {
+                    $soDongDaCoHoSo++;
+                } else {
+                    $loiTungDong[] = $thongBaoDong;
+                }
+            }
             if ($soDongDaCoHoSo > 0) {
                 $thongBaoDaCoHoSo = 'Có ' . $soDongDaCoHoSo . ' dòng đã có hồ sơ trong kỳ tuyển sinh này.';
             }
@@ -75,7 +83,7 @@ try {
             }
             $p->capNhatHoSo($ky, $maHoSo, $_POST);
             $thongBao = 'Cập nhật hồ sơ thành công.';
-        // UC03: nhận lý do hủy từ biểu mẫu hoso_huy.php và chuyển sang Controller.
+            // UC03: nhận lý do hủy từ biểu mẫu hoso_huy.php và chuyển sang Controller.
         } elseif (isset($_POST['huy'])) {
             if ($ky === '' || $cheDo !== 'cancel' || $maHoSo === '') {
                 throw new Exception('Vui lòng chọn hồ sơ cần hủy.');
@@ -256,7 +264,7 @@ try {
             <a href="mau/mau_hoso.xlsx" download>Tải file mẫu Excel</a>
             <form method="post" action="<?php echo esc($urlNhapHoSo); ?>" enctype="multipart/form-data" class="upload">
                 <?php token(); ?>
-                <input type="file" name="excel" accept=".xlsx,.csv" required <?php if ($ky === '') echo 'disabled'; ?>>
+                <input type="file" name="excel" accept=".xlsx" required <?php if ($ky === '') echo 'disabled'; ?>>
                 <button name="preview" <?php if ($ky === '') echo 'disabled'; ?>>Tải lên và kiểm tra</button>
             </form>
             <?php
@@ -335,16 +343,16 @@ try {
         <dialog class="portal-dialog" aria-labelledby="hoso-thongbao-title" data-open-on-load>
             <header class="portal-dialog-header">
                 <h2 id="hoso-thongbao-title"><?php
-                    if ($loi !== '' && isset($_POST['preview'])) {
-                        echo 'Không tải được hồ sơ';
-                    } elseif ($loi !== '' || ($thongBaoDaCoHoSo !== '' && $thongBao === '')) {
-                        echo 'Lỗi xử lý hồ sơ';
-                    } elseif (isset($_POST['confirm'])) {
-                        echo 'Kết quả tạo hồ sơ';
-                    } else {
-                        echo 'Thành công';
-                    }
-                ?></h2>
+                                                if ($loi !== '' && isset($_POST['preview'])) {
+                                                    echo 'Không tải được hồ sơ';
+                                                } elseif ($loi !== '' || ($thongBaoDaCoHoSo !== '' && $thongBao === '')) {
+                                                    echo 'Lỗi xử lý hồ sơ';
+                                                } elseif (isset($_POST['confirm'])) {
+                                                    echo 'Kết quả tạo hồ sơ';
+                                                } else {
+                                                    echo 'Thành công';
+                                                }
+                                                ?></h2>
                 <form method="dialog">
                     <button type="submit" class="secondary" data-close-dialog autofocus>Đóng</button>
                 </form>

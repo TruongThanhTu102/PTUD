@@ -17,7 +17,7 @@ if ($act !== '') {
         if ($mon === '' || $ky === '' || ($_GET['ky'] ?? '') !== $ky) throw new Exception('Chọn kỳ tuyển sinh và môn thi.');
         if ($act === 'preview') {
             $rows = $p->xemTruoc($ky, $mon);
-            if (!$rows) throw new Exception('Không có bài thi cần tạo số phách.');
+            if (!$rows) throw new Exception('Không có bài thi chưa chấm cần tạo số phách.');
             $draft = ['token' => bin2hex(random_bytes(16)), 'rows' => $rows];
             $_SESSION['xemTruocPhach'][$ky][$mon] = $draft;
         } elseif (in_array($act, ['confirm', 'cancel'], true)) {
@@ -34,17 +34,49 @@ if ($act !== '') {
             throw new Exception('Thao tác không hợp lệ.');
         }
     } catch (Throwable $e) {
-        $error = $e instanceof mysqli_sql_exception ? 'Không thể lưu số phách. Vui lòng tạo lại bản xem trước.' : $e->getMessage();
+        if ($e instanceof mysqli_sql_exception) {
+            error_log('UC17: ' . $e->getMessage());
+            $error = match ($e->getCode()) {
+                1062 => 'Số phách bị trùng. Hãy hủy bản xem trước và tạo lại.',
+                1205, 1213 => 'Dữ liệu bài thi đang được cập nhật. Vui lòng thử lại.',
+                default => $act === 'preview' ? 'Không thể tạo bản xem trước số phách. Vui lòng thử lại.'
+                    : 'Không thể lưu số phách. Vui lòng thử lại.',
+            };
+        } else {
+            $error = $e->getMessage();
+        }
     }
 }
 $bai = ($so === '' ? $p->getAllPhach($ky, $mon) : $p->getPhachTheoSo($ky, $so))->fetch_all(MYSQLI_ASSOC);
-$pending = array_filter($bai, static fn($x) => !$x['maPhach'] && $x['trangThai'] !== 'Vắng thi');
+$pending = array_filter($bai, static fn($x) => $x['maPhach'] === null && $x['trangThai'] === 'Chưa chấm');
+$lyDoKhoa = $mon !== '' && $so === '' ? $p->lyDoKhongTheTaoPhach($ky, $mon) : '';
 $url = '?page=phach&ky=' . urlencode($ky) . '&subject=' . urlencode($mon);
 ?>
 <h1>Quản lý phách</h1>
 <?php kyChon('phach', $ky, $ds); ?>
 <?php if ($msg) { ?><p class="alert success" role="status"><?php echo esc($msg); ?></p><?php } ?>
 <?php if ($error) { ?><p class="alert error" role="alert"><?php echo esc($error); ?></p><?php } ?>
+<?php if ($draft && $so === '') { ?>
+<section class="panel">
+    <h2>Xem trước số phách môn <?php echo esc($monOptions[$mon]); ?></h2>
+    <?php if ($lyDoKhoa !== '') { ?>
+        <p class="muted"><?php echo esc($lyDoKhoa); ?></p>
+    <?php } else { ?>
+        <p><?php echo count($draft['rows']); ?> số phách dự kiến. Bấm <strong>Lưu số phách</strong> để xác nhận.</p>
+    <?php } ?>
+    <form method="post" action="<?php echo esc($url); ?>" class="workflow-actions">
+        <?php token(); ?><input type="hidden" name="draft" value="<?php echo esc($draft['token']); ?>">
+        <button name="phachAction" value="confirm" <?php if ($lyDoKhoa !== '') echo 'disabled'; ?>>Lưu số phách</button>
+        <button name="phachAction" value="cancel" class="secondary">Hủy</button>
+    </form>
+    <div class="tablewrap">
+        <table>
+            <thead><tr><th scope="col">Mã bài</th><th scope="col">Số phách dự kiến</th></tr></thead>
+            <tbody><?php foreach ($draft['rows'] as $ma => $phach) { ?><tr><td><?php echo esc($ma); ?></td><td><?php echo esc($phach); ?></td></tr><?php } ?></tbody>
+        </table>
+    </div>
+</section>
+<?php } ?>
 <section class="panel">
     <h2>Danh sách bài thi</h2>
     <form class="filter" method="get">
@@ -62,7 +94,8 @@ $url = '?page=phach&ky=' . urlencode($ky) . '&subject=' . urlencode($mon);
         <form method="post" action="<?php echo esc($url); ?>" class="workflow-actions">
             <?php token(); ?>
             <span><?php echo count($pending); ?> bài chưa có số phách</span>
-            <?php if ($pending) { ?><button name="phachAction" value="preview">Tạo số phách</button><?php } ?>
+            <?php if ($lyDoKhoa !== '') { ?><span class="muted"><?php echo esc($lyDoKhoa); ?></span><?php } ?>
+            <?php if ($pending && !$draft && $lyDoKhoa === '') { ?><button name="phachAction" value="preview">Tạo số phách</button><?php } ?>
         </form>
     <?php } ?>
     <div class="tablewrap">
@@ -77,19 +110,3 @@ $url = '?page=phach&ky=' . urlencode($ky) . '&subject=' . urlencode($mon);
         </table>
     </div>
 </section>
-<?php if ($draft && $so === '') { ?>
-<section class="panel">
-    <h2>Xem trước số phách môn <?php echo esc($monOptions[$mon]); ?></h2>
-    <div class="tablewrap">
-        <table>
-            <thead><tr><th scope="col">Mã bài</th><th scope="col">Số phách dự kiến</th></tr></thead>
-            <tbody><?php foreach ($draft['rows'] as $ma => $phach) { ?><tr><td><?php echo esc($ma); ?></td><td><?php echo esc($phach); ?></td></tr><?php } ?></tbody>
-        </table>
-    </div>
-    <form method="post" action="<?php echo esc($url); ?>" class="workflow-actions">
-        <?php token(); ?><input type="hidden" name="draft" value="<?php echo esc($draft['token']); ?>">
-        <button name="phachAction" value="confirm">Lưu số phách</button>
-        <button name="phachAction" value="cancel" class="secondary">Hủy</button>
-    </form>
-</section>
-<?php } ?>

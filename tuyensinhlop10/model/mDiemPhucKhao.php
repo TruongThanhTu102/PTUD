@@ -26,8 +26,8 @@ class clsMDiemPhucKhao
                     if (!is_numeric($data['score'] ?? null) || $data['score'] < 0 || $data['score'] > 10) {
                         throw new Exception('Điểm không hợp lệ.');
                     }
-                    $thanhVien = $this->truyVanThanhVienHoiDong($ns);
-                    $capNhat = $this->dieuKienCapNhatDiem();
+                    $thanhVien = $this->truyVanThanhVienHoiDong($c, $ns);
+                    $capNhat = $this->dieuKienCapNhatDiem($c);
                     $r = $c->query("SELECT d.*,b.diemSo,p.maHoiDong FROM DonPhucKhao d
                        JOIN BaiThi b USING(maBaiThi)
                        JOIN KyTuyenSinh k ON k.maKyTuyenSinh=b.maKyTuyenSinh
@@ -42,7 +42,8 @@ class clsMDiemPhucKhao
                     $new = q($c, maMoi('KPK'));
                     $old = q($c, $r['diemLucDangKy'] ?? $r['diemSo']);
                     $bt = q($c, $r['maBaiThi']);
-                    $c->query("INSERT INTO KetQuaPhucKhao(maKetQuaPhucKhao,maYeuCauPhucKhao,diemTruocPhucKhao,diemSauPhucKhao,maNhanSu,maHoiDong,trangThai) VALUES($new,$id,$old,{$v['score']},$ns,$hd,'Đã công bố')");
+                    $gioCapNhat = gioHeThongSQL($c);
+                    $c->query("INSERT INTO KetQuaPhucKhao(maKetQuaPhucKhao,maYeuCauPhucKhao,diemTruocPhucKhao,diemSauPhucKhao,maNhanSu,maHoiDong,trangThai,ngayCapNhat) VALUES($new,$id,$old,{$v['score']},$ns,$hd,'Đã công bố',$gioCapNhat)");
                     $c->query("UPDATE BaiThi SET diemSo={$v['score']} WHERE maBaiThi=$bt");
                     $c->query("UPDATE DonPhucKhao SET trangThai='Đã hoàn thành' WHERE maYeuCau=$id");
                     break;
@@ -71,8 +72,8 @@ class clsMDiemPhucKhao
         $con = (new clsKetNoi())->moketnoi();
         try {
             $ns = q($con, $maNhanSu);
-            $phamVi = $this->phamViPhucKhao($ns);
-            $capNhat = $this->phamViPhucKhao($ns, true);
+            $phamVi = $this->phamViPhucKhao($con, $ns);
+            $capNhat = $this->phamViPhucKhao($con, $ns, true);
             $row = $con->query("SELECT k.maKyTuyenSinh FROM DonPhucKhao d
                 JOIN BaiThi b USING(maBaiThi)
                 JOIN KyTuyenSinh k ON k.maKyTuyenSinh=b.maKyTuyenSinh
@@ -91,8 +92,8 @@ class clsMDiemPhucKhao
         try {
             $ky = q($con, $maKy);
             $ns = q($con, $maNhanSu);
-            $phamVi = $this->phamViPhucKhao($ns);
-            $capNhat = $this->phamViPhucKhao($ns, true);
+            $phamVi = $this->phamViPhucKhao($con, $ns);
+            $capNhat = $this->phamViPhucKhao($con, $ns, true);
             return $con->query("SELECT d.maYeuCau,b.maPhach,m.tenMonThi,
                 COALESCE(d.diemLucDangKy,kq.diemTruocPhucKhao,b.diemSo) AS diemLucDangKy,
                 kq.diemSauPhucKhao,d.trangThai,$capNhat AS coTheCapNhat,
@@ -111,11 +112,12 @@ class clsMDiemPhucKhao
         }
     }
 
-    private function truyVanThanhVienHoiDong(string $ns, bool $docLichSu = false): string
+    private function truyVanThanhVienHoiDong($con, string $ns, bool $docLichSu = false): string
     {
         $trangThaiHoiDong = "h.trangThai='Đang hoạt động'";
         if ($docLichSu) {
-            $trangThaiHoiDong = "($trangThaiHoiDong OR (k.trangThai='Đã kết thúc' AND EXISTS (
+            $trangThaiKy = trangThaiKySQL($con, 'k');
+            $trangThaiHoiDong = "($trangThaiHoiDong OR ($trangThaiKy='Đã kết thúc' AND EXISTS (
                 SELECT 1 FROM PhanCongPhucKhao x JOIN PhanCong pc ON pc.maPhanCong=x.maPhanCong
                 WHERE x.maYeuCau=d.maYeuCau AND pc.maHoiDong=p.maHoiDong
             )))";
@@ -124,17 +126,18 @@ class clsMDiemPhucKhao
             AND $trangThaiHoiDong AND h.loaiHoiDong='Phúc khảo'";
     }
 
-    private function phamViPhucKhao(string $ns, bool $chiDonDuocCapNhat = false): string
+    private function phamViPhucKhao($con, string $ns, bool $chiDonDuocCapNhat = false): string
     {
-        $thanhVien = $this->truyVanThanhVienHoiDong($ns, !$chiDonDuocCapNhat);
-        $capNhat = $chiDonDuocCapNhat ? ' AND ' . $this->dieuKienCapNhatDiem() : '';
+        $thanhVien = $this->truyVanThanhVienHoiDong($con, $ns, !$chiDonDuocCapNhat);
+        $capNhat = $chiDonDuocCapNhat ? ' AND ' . $this->dieuKienCapNhatDiem($con) : '';
         return "EXISTS (SELECT 1 FROM PhanCong p JOIN HoiDong h USING(maHoiDong)
             WHERE p.maKyTuyenSinh=b.maKyTuyenSinh AND p.maMonThi=b.maMonThi AND $thanhVien$capNhat)";
     }
 
-    private function dieuKienCapNhatDiem(): string
+    private function dieuKienCapNhatDiem($con): string
     {
-        return "d.trangThai='Đang chấm' AND k.trangThaiCongBoKetQua=0 AND k.trangThai<>'Đã kết thúc'
+        $trangThaiKy = trangThaiKySQL($con, 'k');
+        return "d.trangThai='Đang chấm' AND k.trangThaiCongBoKetQua=0 AND $trangThaiKy<>'Đã kết thúc'
             AND (SELECT COUNT(*) FROM PhanCongPhucKhao x
                 JOIN PhanCong pc ON pc.maPhanCong=x.maPhanCong
                 JOIN NhanSu n ON n.maNhanSu=x.maNhanSu

@@ -7,7 +7,7 @@ if (!defined('APP_ENTRY')) {
 include_once("controller/cChiTieu.php");
 $p = new clsCCT();
 $ds = dsKy();
-$ky = chonKy($ds, !isset($_GET['ky']));
+$ky = chonKy($ds, !isset($_GET['ky']), uuTienDangDienRa: true);
 // Lấy thời điểm xét tuyển của kỳ đang chọn, kể cả khi chưa có trường.
 $kyHienTai = null;
 while ($r = $ds->fetch_assoc()) {
@@ -48,6 +48,7 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
     .ct-ui .ct-num {
         text-align: center;
     }
+
 </style>
 <div class="so-ui ct-ui">
     <?php
@@ -62,6 +63,7 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
     $thongBao = '';
     $loiLuu = '';
     try {
+        // DEMO UC12 — Nút phân bổ và lưu thay đổi đều gọi update() với kỳ, trường và số lượng.
         if (isset($_POST['save'])) {
             kiemTraPost();
             $maTruong = $_POST['truong'] ?? '';
@@ -93,14 +95,14 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
     $tongTruong = count($danhSachTruong);
     $ngayXetTuyen = $kyHienTai['ngayBatDauXetTuyen'];
     $duocSua = false;
-    if ($ngayXetTuyen && strtotime($ngayXetTuyen) > time() && $kyHienTai['trangThaiCongBoKetQua'] == 0) {
+    if ($ngayXetTuyen && strtotime($ngayXetTuyen) > DongHoHeThong::hienTai()->getTimestamp() && $kyHienTai['trangThaiCongBoKetQua'] == 0) {
         $duocSua = true;
     }
     if (count($danhSachTruong) > 0) {
         $duocSua = (bool)$danhSachTruong[0]['duocSua'];
     }
 
-    if ($chon && $chon['duocSua']) {
+    if ($chon && $chon['duocSua'] && $chon['sucChua'] !== null) {
         $sl = $chon['soLuongChiTieu'];
         if ($loiLuu !== '' && isset($_POST['sl']) && is_scalar($_POST['sl'])) {
             $sl = $_POST['sl'];
@@ -129,10 +131,9 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
                     </label>
                     <label for="ct-sl">
                         <?php echo $chon['soLuongChiTieu'] === null ? 'Chỉ tiêu được giao' : 'Chỉ tiêu mới'; ?>
-                        <input id="ct-sl" type="number" name="sl" min="1" step="1" max="<?php echo esc($chon['sucChua']); ?>" value="<?php echo esc($sl ?? ''); ?>" required aria-describedby="ct-huongdan">
+                        <input id="ct-sl" type="number" name="sl" min="1" step="1" max="<?php echo esc($chon['sucChua']); ?>" value="<?php echo esc($sl ?? ''); ?>" required>
                     </label>
                     <div class="full">
-                        <p id="ct-huongdan">Nhập số nguyên từ 1 đến <?php echo esc($chon['sucChua']); ?> học sinh.</p>
                         <button type="submit" name="save"><?php echo $chon['soLuongChiTieu'] === null ? 'Xác nhận phân bổ' : 'Lưu thay đổi'; ?></button>
                         <a class="btn secondary" href="?page=chitieu&ky=<?php echo urlencode($ky); ?>">Hủy</a>
                     </div>
@@ -196,10 +197,16 @@ if (isset($_GET['truong']) && is_string($_GET['truong'])) {
                         <tr>
                             <td><?php echo esc($r['maTruong']); ?></td>
                             <td><?php echo esc($r['tenTruong']); ?></td>
-                            <td class="ct-num"><?php echo esc($r['sucChua']); ?></td>
+                            <td class="ct-num"><?php echo esc($r['sucChua'] ?? 'Chưa thiết lập'); ?></td>
                             <td class="ct-num"><?php echo esc($r['soLuongChiTieu'] ?? '—'); ?></td>
                             <td><?php echo $trangThai; ?></td>
-                            <td><?php if ($r['duocSua']) { ?>
+                            <td><?php if ($r['sucChua'] === null) { ?>
+                                    <?php if (in_array('UC11', $quyen, true)) { ?>
+                                        <a class="action-btn" href="<?php echo esc('?' . http_build_query([
+                                            'page' => 'truong', 'ky' => $ky, 'type' => 'THPT', 'mode' => 'edit', 'id' => $r['maTruong'],
+                                        ])); ?>">Thiết lập sức chứa</a>
+                                    <?php } else { ?>Chưa thiết lập<?php } ?>
+                                <?php } elseif ($r['duocSua']) { ?>
                                     <a class="action-btn" href="?page=chitieu&ky=<?php echo urlencode($ky); ?>&truong=<?php echo urlencode($r['maTruong']); ?>"><?php echo $nut; ?></a>
                                 <?php } else {
                                     echo 'Đã khóa';

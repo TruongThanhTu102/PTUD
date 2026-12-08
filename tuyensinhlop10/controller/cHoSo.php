@@ -12,7 +12,7 @@ class clsCHS
         'Khác',
     ];
 
-    // Đọc Excel hoặc CSV theo mẫu hồ sơ tuyển sinh.
+    // Đọc Excel .xlsx theo mẫu hồ sơ tuyển sinh.
     public function docTepHoSo($file)
     {
         $modelHoSo = new clsMHS();

@@ -21,9 +21,13 @@ class clsMPhach
                 case 'phach':
                     if (!isset($v['subject'])) throw new Exception('Chọn môn thi.');
                     $subject = $v['subject'];
+                    $loi = $this->loiTaoPhach($c, $k, $subject, true);
+                    if ($loi !== '') {
+                        throw new Exception($loi);
+                    }
                     $ids = array_column($this->baiCanTaoPhach($c, $k, $subject, true), 'maBaiThi');
                     if (!$ids) {
-                        throw new Exception('Không có bài cần tạo phách.');
+                        throw new Exception('Không còn bài thi chưa chấm cần tạo số phách.');
                     }
                     $draft = $data['draft'] ?? $this->sinhPhach($c, $k, $subject, $ids);
                     if (array_keys($draft) !== $ids) {
@@ -59,11 +63,44 @@ class clsMPhach
             }
         }
     }
+
+    private function loiTaoPhach($con, $ky, $mon, bool $khoa = false): string
+    {
+        $hienTai = gioHeThongSQL($con);
+        $sql = "SELECT k.trangThaiCongBoDiem, l.maMonThi,
+                       ($hienTai >= DATE_ADD(TIMESTAMP(l.ngayThi,l.gioBatDau),
+                           INTERVAL l.thoiGianLamBai MINUTE)) AS daKetThuc
+                FROM KyTuyenSinh k
+                LEFT JOIN LichThi l ON l.maKyTuyenSinh=k.maKyTuyenSinh AND l.maMonThi=$mon
+                WHERE k.maKyTuyenSinh=$ky";
+        $row = $con->query($sql . ($khoa ? ' FOR UPDATE' : ''))->fetch_assoc();
+        if (!$row || $row['maMonThi'] === null) {
+            return 'Không tìm thấy lịch thi của môn trong kỳ đã chọn.';
+        }
+        if ($row['trangThaiCongBoDiem']) {
+            return 'Điểm thi của kỳ đã công bố. Không thể tạo số phách.';
+        }
+        if (!$row['daKetThuc']) {
+            return 'Buổi thi của môn đã chọn chưa kết thúc.';
+        }
+        return '';
+    }
+
+    public function lyDoKhongTheTaoPhach($maKy, $maMon): string
+    {
+        $con = (new clsKetNoi())->moketnoi();
+        try {
+            return $this->loiTaoPhach($con, q($con, $maKy), q($con, $maMon));
+        } finally {
+            $con->close();
+        }
+    }
+
     private function baiCanTaoPhach($c, $ky, $mon, $lock = false): array
     {
         $sql = "SELECT b.maBaiThi FROM BaiThi b JOIN KyTuyenSinh k USING(maKyTuyenSinh)
                 WHERE b.maKyTuyenSinh=$ky AND b.maMonThi=$mon AND b.maPhach IS NULL
-                  AND b.trangThai<>'Vắng thi' AND k.trangThaiCongBoDiem=0 ORDER BY b.maBaiThi";
+                  AND b.trangThai='Chưa chấm' AND k.trangThaiCongBoDiem=0 ORDER BY b.maBaiThi";
         return $c->query($sql . ($lock ? ' FOR UPDATE' : ''))->fetch_all(MYSQLI_ASSOC);
     }
 
@@ -93,6 +130,10 @@ class clsMPhach
         try {
             $ky = q($con, $maKy);
             $mon = q($con, $maMon);
+            $loi = $this->loiTaoPhach($con, $ky, $mon);
+            if ($loi !== '') {
+                throw new Exception($loi);
+            }
             return $this->sinhPhach($con, $ky, $mon, array_column($this->baiCanTaoPhach($con, $ky, $mon), 'maBaiThi'));
         } finally {
             $con->close();
