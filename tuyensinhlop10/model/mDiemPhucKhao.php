@@ -39,7 +39,7 @@ class clsMDiemPhucKhao
                         throw new Exception('Đơn này hiện không thể cập nhật điểm.');
                     }
                     $hd = q($c, $r['maHoiDong']);
-                    $new = q($c, maMoi('KPK'));
+                    $new = q($c, maTuanTu($c, 'KetQuaPhucKhao', 'maKetQuaPhucKhao', 'KPK'));
                     $old = q($c, $r['diemLucDangKy'] ?? $r['diemSo']);
                     $bt = q($c, $r['maBaiThi']);
                     $gioCapNhat = gioHeThongSQL($c);

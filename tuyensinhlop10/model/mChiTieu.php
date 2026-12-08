@@ -14,7 +14,7 @@ class clsMCT
                        JOIN KyTuyenSinh k ON k.maKyTuyenSinh=$k
                        LEFT JOIN KhaNangTiepNhan s ON s.maTruong=t.maTruong AND s.maKyTuyenSinh=k.maKyTuyenSinh
                        LEFT JOIN ChiTieuTuyenSinh c ON c.maTruong=t.maTruong AND c.maKyTuyenSinh=k.maKyTuyenSinh
-                       WHERE t.trangThai='Hoạt động'
+                       WHERE t.trangThai='Hoạt động' AND " . dieuKienTruongTheoKy($con, 'THPT', $ky, 't') . "
                        ORDER BY t.tenTruong";
         $re = $con->query($sql);
         $p->dongketnoi($con);
@@ -69,7 +69,7 @@ class clsMCT
                 $con->query("UPDATE ChiTieuTuyenSinh SET soLuongChiTieu=$sl,khaNangTiepNhan=$max WHERE maKyTuyenSinh=$k AND maTruong=$t");
                 $hanhDong = 'Cập nhật chỉ tiêu';
             } else {
-                $id = maMoi('CT');
+                $id = maTuanTu($con, 'ChiTieuTuyenSinh', 'maChiTieu', 'CT');
                 $i = q($con, $id);
                 $con->query("INSERT INTO ChiTieuTuyenSinh(maChiTieu,maKyTuyenSinh,maTruong,soLuongChiTieu,khaNangTiepNhan) VALUES($i,$k,$t,$sl,$max)");
                 $hanhDong = 'Phân bổ chỉ tiêu';

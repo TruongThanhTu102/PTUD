@@ -354,13 +354,14 @@ class clsMHS
                     }
                     $id = q($db, $ts['maThiSinh']);
                 } else {
-                    $id = q($db, maMoi('TS'));
-                    $db->query("INSERT INTO ThiSinh(maThiSinh,hoTen,CCCD,ngaySinh,gioiTinh) VALUES($id,$t,$c,$d,$gt)");
+                    [$maTS, $soTS] = maTuanTuTheoSo($db, 'ThiSinh', 'maThiSinh', 'soThiSinh', 'TS');
+                    $id = q($db, $maTS);
+                    $db->query("INSERT INTO ThiSinh(maThiSinh,soThiSinh,hoTen,CCCD,ngaySinh,gioiTinh) VALUES($id,$soTS,$t,$c,$d,$gt)");
                 }
-                $hs = maMoi('HS');
+                [$hs, $soHS] = maTuanTuTheoSo($db, 'HoSoTuyenSinh', 'maHoSo', 'soHoSo', 'HS');
                 $h = q($db, $hs);
                 $gioLap = gioHeThongSQL($db);
-                $db->query("INSERT INTO HoSoTuyenSinh(maHoSo,maThiSinh,maKyTuyenSinh,maTruong,trangThai,ngayLap) VALUES($h,$id,$k,$tr,'Đã lập',$gioLap)");
+                $db->query("INSERT INTO HoSoTuyenSinh(maHoSo,soHoSo,maThiSinh,maKyTuyenSinh,maTruong,trangThai,ngayLap) VALUES($h,$soHS,$id,$k,$tr,'Đã lập',$gioLap)");
                 nhatKy($db, 'Tạo hồ sơ', 'HoSoTuyenSinh', $hs);
                 $db->commit();
                 $ok++;

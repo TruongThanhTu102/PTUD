@@ -110,9 +110,11 @@ class clsMNguyenVong
                 $luaChon = $dangKy ? ($data['nguyenVong'] ?? []) : ($data['schools'] ?? []);
                 if (!is_array($luaChon)) throw new Exception('Danh sách nguyện vọng không hợp lệ.');
                 if ($boSung && !$luaChon) throw new Exception('Thêm nguyện vọng cần bổ sung trước khi xác nhận.');
+                $isList = array_is_list($luaChon);
                 foreach ($luaChon as $thuTu => $maTruong) {
                     if (!$dangKy && $maTruong === '') continue;
-                    $danhSach = self::themNguyenVong($danhSach, $maTruong, $dangKy ? $thuTu : count($danhSach) + 1);
+                    $viTri = ($dangKy || !$isList) ? $thuTu : count($danhSach) + 1;
+                    $danhSach = self::themNguyenVong($danhSach, $maTruong, $viTri);
                 }
                 if (!$danhSach || array_keys($danhSach) !== range(1, count($danhSach))) {
                     throw new Exception('Chọn từ 1 đến 3 nguyện vọng với thứ tự ưu tiên liên tiếp, bắt đầu từ 1.');
@@ -140,7 +142,7 @@ class clsMNguyenVong
             }
             foreach ($nguyenVongMoi as $thuTu => $maTruong) {
                 $cu = $cuTheoTruong[$maTruong] ?? null;
-                $nv = q($c, $cu['maNguyenVong'] ?? maMoi('NV'));
+                $nv = q($c, $cu['maNguyenVong'] ?? maTuanTu($c, 'NguyenVong', 'maNguyenVong', 'NV'));
                 $hienTai = gioHeThongSQL($c);
                 $ngayDangKy = $cu ? q($c, $cu['ngayDangKy']) : $hienTai;
                 $ngayCapNhat = $cu ? $hienTai : 'NULL';

@@ -151,7 +151,7 @@ class clsMHoiDong
                        SET maHoiDong={$v['council']},maNhanSu={$v['staff']},maMonThi={$v['subject']},maPhongThi=$room,maDiemThi=$site,vaiTro={$v['role']}
                        WHERE maPhanCong=$id");
                     } else {
-                        $id = q($c, maMoi('PC'));
+                        $id = q($c, maTuanTu($c, 'PhanCong', 'maPhanCong', 'PC'));
                         $gioPhanCong = gioHeThongSQL($c);
                         $c->query("INSERT INTO PhanCong(maPhanCong,maHoiDong,maKyTuyenSinh,maNhanSu,maMonThi,maPhongThi,maDiemThi,vaiTro,ngayPhanCong) VALUES($id,{$v['council']},$k,{$v['staff']},{$v['subject']},$room,$site,{$v['role']},$gioPhanCong)");
                     }
@@ -188,7 +188,7 @@ class clsMHoiDong
             ORDER BY ngayThanhLap,maHoiDong LIMIT 1")->fetch_assoc();
         if ($row) return $row['maHoiDong'];
 
-        $ma = maMoi($tienTo);
+        $ma = maTuanTu($c, 'HoiDong', 'maHoiDong', $tienTo);
         $id = q($c, $ma);
         $ten = q($c, 'Hội đồng ' . (function_exists('mb_strtolower') ? mb_strtolower($loai, 'UTF-8') : strtolower($loai)) . ' - ' . nhanNamHoc($kyTuyenSinh));
         $ngayThanhLap = q($c, DongHoHeThong::hienTai()->format('Y-m-d'));

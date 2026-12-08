@@ -1,5 +1,5 @@
 <?php
-// UC11 – Danh mục trường dùng chung. Khả năng tiếp nhận được lưu theo kỳ.
+// UC11 – Quản lý danh mục trường lọc theo kỳ tuyển sinh. Khả năng tiếp nhận được lưu theo kỳ.
 if (!defined('APP_ENTRY')) {
     http_response_code(403);
     exit;
@@ -11,7 +11,7 @@ $ky = chonKy($dsKy, !isset($_GET['ky']), uuTienDangDienRa: true);
 $coKy = $dsKy->num_rows > 0;
 $type = ($_GET['type'] ?? 'THPT') === 'THCS' ? 'THCS' : 'THPT';
 $keyword = is_string($_GET['keyword'] ?? null) ? trim($_GET['keyword']) : '';
-$mode = $_GET['mode'] ?? (isset($_GET['edit']) ? 'edit' : 'list');
+$mode = !$coKy ? 'list' : ($_GET['mode'] ?? (isset($_GET['edit']) ? 'edit' : 'list'));
 $id = $_GET['id'] ?? ($_GET['edit'] ?? '');
 $baseUrl = '?page=truong&ky=' . urlencode($ky);
 $msg = '';
@@ -67,7 +67,7 @@ if ($mode === 'import') {
         <input type="hidden" name="type" value="<?php echo esc($type); ?>">
         <?php if ($keyword !== '') { ?><input type="hidden" name="keyword" value="<?php echo esc($keyword); ?>"><?php } ?>
         <label>Kỳ tuyển sinh
-            <select name="ky" <?php if (!$coKy) echo 'disabled'; ?>>
+            <select name="ky" onchange="this.form.requestSubmit()" <?php if (!$coKy) echo 'disabled'; ?>>
                 <?php if (!$coKy) { ?><option value="">Chưa có kỳ tuyển sinh</option><?php } ?>
                 <?php luaChonKy($dsKy, $ky); ?>
             </select>
@@ -194,8 +194,13 @@ if ($mode === 'import') {
             <div class="list-head">
                 <h2>Danh sách trường <?php echo esc($type); ?></h2>
                 <div class="school-list-buttons">
-                    <a class="btn secondary" href="<?php echo esc($url . '&mode=add'); ?>" aria-haspopup="dialog">Thêm trường</a>
-                    <a class="btn" href="<?php echo esc($url . '&mode=import'); ?>" aria-haspopup="dialog">Nhập nhanh</a>
+                    <?php if ($coKy) { ?>
+                        <a class="btn secondary" href="<?php echo esc($url . '&mode=add'); ?>" aria-haspopup="dialog">Thêm trường</a>
+                        <a class="btn" href="<?php echo esc($url . '&mode=import'); ?>" aria-haspopup="dialog">Nhập nhanh</a>
+                    <?php } else { ?>
+                        <button type="button" class="secondary" disabled>Thêm trường</button>
+                        <button type="button" disabled>Nhập nhanh</button>
+                    <?php } ?>
                 </div>
             </div>
             <form class="filter" method="get">
@@ -212,7 +217,7 @@ if ($mode === 'import') {
                 <table>
                     <thead><tr><th>Mã trường</th><th>Tên trường</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
                     <tbody>
-                    <?php $rows = $p->getAllTruong($type, $keyword);
+                    <?php $rows = $p->getAllTruong($type, $keyword, $ky);
                     while ($school = $rows->fetch_assoc()) {
                         $schoolUrl = $url . '&id=' . urlencode($school['maTruong']);
                         ?>
@@ -228,7 +233,7 @@ if ($mode === 'import') {
                             </td>
                         </tr>
                     <?php } if ($rows->num_rows === 0) { ?>
-                        <tr><td colspan="4">Không tìm thấy trường phù hợp.</td></tr>
+                        <tr><td colspan="4"><?php echo $coKy ? 'Không tìm thấy trường phù hợp trong kỳ tuyển sinh đã chọn.' : 'Chưa có kỳ tuyển sinh.'; ?></td></tr>
                     <?php } ?>
                     </tbody>
                 </table>

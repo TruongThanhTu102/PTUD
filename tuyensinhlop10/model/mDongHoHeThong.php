@@ -29,11 +29,20 @@ final class DongHoHeThong
     }
 
     private static function thuMucRieng(string $thuMuc): bool
-    {
-        return is_dir($thuMuc) && !is_link($thuMuc)
-            && (fileperms($thuMuc) & 0077) === 0
-            && (!function_exists('posix_geteuid') || fileowner($thuMuc) === posix_geteuid());
-    }
+        {
+            if (!is_dir($thuMuc) || is_link($thuMuc)) {
+                return false;
+            }
+
+            if (PHP_OS_FAMILY === 'Windows') {
+                return is_readable($thuMuc) 
+                    && is_writable($thuMuc);
+            }
+
+            return (fileperms($thuMuc) & 0077) === 0
+                && (!function_exists('posix_geteuid')
+                    || fileowner($thuMuc) === posix_geteuid());
+        }
 
     private static function docGio(string $value): ?DateTimeImmutable
     {

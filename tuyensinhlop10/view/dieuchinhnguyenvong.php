@@ -17,7 +17,11 @@ if (!$hoso) {
 }
 $maHoSo = $hoso['maHoSo'];
 $daLuu = $p->getAllNV($maHoSo)->fetch_all(MYSQLI_ASSOC);
-$banGoc = array_column($daLuu, 'maTruong');
+$banGoc = [];
+foreach ($daLuu as $nv) {
+    $banGoc[(int)$nv['thuTuNguyenVong']] = $nv['maTruong'];
+}
+ksort($banGoc, SORT_NUMERIC);
 $phienBan = clsMNguyenVong::phienBanDanhSach($daLuu);
 $truong = array_column($p->getTruong($ky)->fetch_all(MYSQLI_ASSOC), null, 'maTruong');
 $tenTruong = array_column($daLuu, 'tenTruong', 'maTruong') + array_column($truong, 'tenTruong', 'maTruong');
@@ -31,6 +35,10 @@ if ($duThao && $duThao['version'] !== $phienBan) {
     $loi = 'Nguyện vọng đã thay đổi. Hệ thống đã tải lại danh sách đã đăng ký.';
 }
 $rows = $duThao['rows'] ?? $banGoc;
+if ($rows && isset($rows[0])) {
+    $rows = array_combine(range(1, count($rows)), array_values($rows));
+}
+ksort($rows, SORT_NUMERIC);
 $act = $_POST['adjustAction'] ?? '';
 $msg = '';
 if ($act !== '') {
@@ -42,33 +50,61 @@ if ($act !== '') {
         if ($loi !== '') throw new Exception($loi);
         if ($act === 'confirm') {
             if ($rows === $banGoc) throw new Exception('Bạn chưa thay đổi nguyện vọng.');
+            if (array_keys($rows) !== range(1, count($rows))) {
+                throw new Exception('Thứ tự ưu tiên phải liên tiếp từ 1 đến ' . count($rows) . ' trước khi xác nhận.');
+            }
             $p->save('dieuchinh', ['schools' => $rows, 'expected' => $phienBan], $ky);
             unset($_SESSION['duThaoDieuChinh'][$maHoSo]);
             $daLuu = $p->getAllNV($maHoSo)->fetch_all(MYSQLI_ASSOC);
-            $banGoc = $rows = array_column($daLuu, 'maTruong');
+            $banGoc = [];
+            foreach ($daLuu as $nv) {
+                $banGoc[(int)$nv['thuTuNguyenVong']] = $nv['maTruong'];
+            }
+            ksort($banGoc, SORT_NUMERIC);
+            $rows = $banGoc;
             $msg = 'Điều chỉnh nguyện vọng thành công.';
         } elseif ($act === 'reset') {
             unset($_SESSION['duThaoDieuChinh'][$maHoSo]);
             $rows = $banGoc;
-        } elseif (in_array($act, ['edit', 'add', 'remove'], true)) {
-            $index = filter_var($_POST['index'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-            if ($act !== 'add' && ($index === false || !isset($rows[$index]))) {
+        } elseif ($act === 'remove') {
+            $priority = filter_var($_POST['priority'] ?? null, FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 1, 'max_range' => clsMNguyenVong::TOI_DA_NGUYEN_VONG],
+            ]);
+            if ($priority === false || !isset($rows[$priority])) {
                 throw new Exception('Không tìm thấy nguyện vọng cần thay đổi.');
             }
             $draft = $rows;
-            if ($act !== 'add') array_splice($draft, $index, 1);
-            if ($act === 'remove') {
-                if (!$draft) throw new Exception('Giữ ít nhất một nguyện vọng.');
-            } else {
-                $school = is_string($_POST['school'] ?? null) ? $_POST['school'] : '';
-                $priority = filter_var($_POST['priority'] ?? null, FILTER_VALIDATE_INT);
-                if (!isset($truong[$school])) throw new Exception('Chọn trường THPT đang nhận nguyện vọng.');
-                if (in_array($school, $draft, true)) throw new Exception('Nguyện vọng đã tồn tại.');
-                if (count($draft) >= clsMNguyenVong::TOI_DA_NGUYEN_VONG || !$priority || $priority < 1 || $priority > count($draft) + 1) {
-                    throw new Exception('Thứ tự ưu tiên không hợp lệ hoặc danh sách đã đủ 3 nguyện vọng.');
+            unset($draft[$priority]);
+            if (!$draft) throw new Exception('Giữ ít nhất một nguyện vọng.');
+            $rows = $draft;
+            $_SESSION['duThaoDieuChinh'][$maHoSo] = ['rows' => $rows, 'version' => $phienBan];
+        } elseif (in_array($act, ['edit', 'add'], true)) {
+            $draft = $rows;
+            if ($act === 'edit') {
+                $oldPriority = filter_var($_POST['old_priority'] ?? null, FILTER_VALIDATE_INT, [
+                    'options' => ['min_range' => 1, 'max_range' => clsMNguyenVong::TOI_DA_NGUYEN_VONG],
+                ]);
+                if ($oldPriority === false || !isset($draft[$oldPriority])) {
+                    throw new Exception('Không tìm thấy nguyện vọng cần thay đổi.');
                 }
-                array_splice($draft, $priority - 1, 0, [$school]);
+                unset($draft[$oldPriority]);
+            } elseif (count($draft) >= clsMNguyenVong::TOI_DA_NGUYEN_VONG) {
+                throw new Exception('Danh sách đã đủ ' . clsMNguyenVong::TOI_DA_NGUYEN_VONG . ' nguyện vọng.');
             }
+            $school = is_string($_POST['school'] ?? null) ? $_POST['school'] : '';
+            $priority = filter_var($_POST['priority'] ?? null, FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 1, 'max_range' => clsMNguyenVong::TOI_DA_NGUYEN_VONG],
+            ]);
+            if (!isset($truong[$school])) throw new Exception('Chọn trường THPT đang nhận nguyện vọng.');
+            if (in_array($school, $draft, true)) throw new Exception('Nguyện vọng đã tồn tại.');
+            if ($priority === false || $priority < 1 || $priority > clsMNguyenVong::TOI_DA_NGUYEN_VONG) {
+                throw new Exception('Thứ tự ưu tiên không hợp lệ.');
+            }
+            if (isset($draft[$priority])) {
+                throw new Exception('Thứ tự ưu tiên ' . $priority . ' đã được sử dụng. Vui lòng chọn thứ tự khác.');
+            }
+            $draft[$priority] = $school;
+            ksort($draft, SORT_NUMERIC);
             $rows = $draft;
             $_SESSION['duThaoDieuChinh'][$maHoSo] = ['rows' => $rows, 'version' => $phienBan];
         } else {
@@ -78,10 +114,13 @@ if ($act !== '') {
         $loi = $e instanceof mysqli_sql_exception ? 'Không thể lưu điều chỉnh. Bản nháp vẫn được giữ để bạn thử lại.' : $e->getMessage();
     }
 }
-$indexSua = filter_var($_GET['sua'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-if (!$duocSua || $indexSua === false || !isset($rows[$indexSua]) || ($act === 'edit' && $loi === '')) $indexSua = null;
+$thuTuSua = filter_var($_GET['sua'] ?? null, FILTER_VALIDATE_INT, [
+    'options' => ['min_range' => 1, 'max_range' => clsMNguyenVong::TOI_DA_NGUYEN_VONG],
+]);
+if (!$duocSua || $thuTuSua === false || !isset($rows[$thuTuSua]) || ($act === 'edit' && $loi === '')) $thuTuSua = null;
 $coThayDoi = $duocSua && $rows !== $banGoc;
 $coTheThem = $duocSua && count($rows) < clsMNguyenVong::TOI_DA_NGUYEN_VONG;
+$viTriTrong = array_values(array_diff(range(1, clsMNguyenVong::TOI_DA_NGUYEN_VONG), array_keys($rows)));
 ?>
 <?php if ($msg !== '') { ?><p class="alert success" role="status"><?php echo esc($msg); ?></p><?php } ?>
 <?php if ($loi !== '') { ?><p class="alert error" role="alert"><?php echo esc($loi); ?></p><?php } ?>
@@ -99,15 +138,15 @@ $coTheThem = $duocSua && count($rows) < clsMNguyenVong::TOI_DA_NGUYEN_VONG;
             <table>
                 <thead><tr><th scope="col">Ưu tiên</th><th scope="col">Trường THPT</th><?php if ($duocSua) { ?><th scope="col">Thao tác</th><?php } ?></tr></thead>
                 <tbody>
-                    <?php foreach ($rows as $i => $school) { ?>
-                        <tr><td><?php echo $i + 1; ?></td><td><?php echo esc($tenTruong[$school] ?? $school); ?></td>
+                    <?php foreach ($rows as $thuTu => $school) { ?>
+                        <tr><td><?php echo (int)$thuTu; ?></td><td><?php echo esc($tenTruong[$school] ?? $school); ?></td>
                         <?php if ($duocSua) { ?>
                             <td><div class="record-actions">
-                                <a class="action-btn" href="<?php echo esc($url . '&sua=' . $i . '#sua-nguyen-vong'); ?>" aria-label="Sửa nguyện vọng <?php echo $i + 1; ?>">Sửa</a>
+                                <a class="action-btn" href="<?php echo esc($url . '&sua=' . $thuTu . '#sua-nguyen-vong'); ?>" aria-label="Sửa nguyện vọng <?php echo (int)$thuTu; ?>">Sửa</a>
                                 <?php if (count($rows) > 1) { ?>
                                     <form method="post" action="<?php echo esc($url); ?>" onsubmit="return confirm('Xóa dòng này khỏi bản nháp điều chỉnh?')">
-                                        <?php token(); ?><input type="hidden" name="index" value="<?php echo $i; ?>">
-                                        <button name="adjustAction" value="remove" class="action-btn action-delete" aria-label="Xóa nguyện vọng <?php echo $i + 1; ?>">Xóa</button>
+                                        <?php token(); ?><input type="hidden" name="priority" value="<?php echo (int)$thuTu; ?>">
+                                        <button name="adjustAction" value="remove" class="action-btn action-delete" aria-label="Xóa nguyện vọng <?php echo (int)$thuTu; ?>">Xóa</button>
                                     </form>
                                 <?php } ?>
                             </div></td>
@@ -125,27 +164,33 @@ $coTheThem = $duocSua && count($rows) < clsMNguyenVong::TOI_DA_NGUYEN_VONG;
         </form>
     <?php } ?>
 </section>
-<?php if ($duocSua && ($indexSua !== null || $coTheThem)) {
-    $dangSua = $indexSua !== null;
-    $soViTri = count($rows) + ($dangSua ? 0 : 1);
+<?php if ($duocSua && ($thuTuSua !== null || $coTheThem)) {
+    $dangSua = $thuTuSua !== null;
+    $giuLaiNhap = $loi !== '' && (($dangSua && $act === 'edit') || (!$dangSua && $act === 'add'));
+    $truongMacDinh = $giuLaiNhap && is_string($_POST['school'] ?? null)
+        ? $_POST['school']
+        : ($dangSua ? $rows[$thuTuSua] : '');
+    $uuTienMacDinh = $giuLaiNhap
+        ? (int)($_POST['priority'] ?? 0)
+        : ($dangSua ? $thuTuSua : ($viTriTrong[0] ?? clsMNguyenVong::TOI_DA_NGUYEN_VONG));
 ?>
 <section class="panel" id="sua-nguyen-vong">
-    <h2><?php echo $dangSua ? 'Sửa nguyện vọng ' . ($indexSua + 1) : 'Thêm nguyện vọng'; ?></h2>
-    <form method="post" class="tools" action="<?php echo esc($url . ($dangSua ? '&sua=' . $indexSua . '#sua-nguyen-vong' : '')); ?>">
+    <h2><?php echo $dangSua ? 'Sửa nguyện vọng ' . $thuTuSua : 'Thêm nguyện vọng'; ?></h2>
+    <form method="post" class="tools" action="<?php echo esc($url . ($dangSua ? '&sua=' . $thuTuSua . '#sua-nguyen-vong' : '')); ?>">
         <?php token(); ?>
-        <?php if ($dangSua) { ?><input type="hidden" name="index" value="<?php echo $indexSua; ?>"><?php } ?>
+        <?php if ($dangSua) { ?><input type="hidden" name="old_priority" value="<?php echo $thuTuSua; ?>"><?php } ?>
         <label>Trường THPT
             <select name="school" required>
                 <option value="">Chọn trường</option>
                 <?php foreach ($truong as $ma => $item) { ?>
-                    <option value="<?php echo esc($ma); ?>"<?php if ($dangSua && $rows[$indexSua] === $ma) echo ' selected'; ?>><?php echo esc($item['tenTruong']); ?></option>
+                    <option value="<?php echo esc($ma); ?>"<?php if ($truongMacDinh === $ma) echo ' selected'; ?>><?php echo esc($item['tenTruong']); ?></option>
                 <?php } ?>
             </select>
         </label>
         <label>Thứ tự ưu tiên
             <select name="priority">
-                <?php for ($i = 1; $i <= $soViTri; $i++) { ?>
-                    <option value="<?php echo $i; ?>"<?php if ($i === ($dangSua ? $indexSua + 1 : $soViTri)) echo ' selected'; ?>><?php echo $i; ?></option>
+                <?php for ($i = 1; $i <= clsMNguyenVong::TOI_DA_NGUYEN_VONG; $i++) { ?>
+                    <option value="<?php echo $i; ?>"<?php if ($i === $uuTienMacDinh) echo ' selected'; ?>><?php echo $i; ?></option>
                 <?php } ?>
             </select>
         </label>

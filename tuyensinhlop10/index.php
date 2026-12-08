@@ -149,7 +149,7 @@ $coTheCaiDemo = $role === 'ADMIN' && DongHoHeThong::choPhepDemo();
     <title><?php echo esc($role ? ($menu[$page][1] ?? 'Tuyển sinh lớp 10') : 'Đăng nhập · Tuyển sinh lớp 10'); ?></title>
     <link rel="stylesheet" href="style.css?v=20261205-uc05-sua-theo-dong">
     <link rel="stylesheet" href="portal.css?v=17">
-    <script src="portal.js?v=12" defer></script>
+    <script src="portal.js?v=13" defer></script>
 </head>
 
 <body>

@@ -15,9 +15,9 @@ class clsCTruong
         return $p->selectID($ma, $loaiTruong, $ky);
     }
     // Gọi phương thức Model tương ứng và trả kết quả về View.
-    public function getAllTruong($loaiTruong, $tuKhoa = '')
+    public function getAllTruong($loaiTruong, $tuKhoa = '', $ky = '')
     {
         $p = new clsMTruong();
-        return $p->selectAllTruong($loaiTruong, $tuKhoa);
+        return $p->selectAllTruong($loaiTruong, $tuKhoa, $ky);
     }
 }

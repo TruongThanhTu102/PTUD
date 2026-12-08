@@ -82,7 +82,7 @@ class clsMDKPK
                 if (mysqli_num_rows($kt) > 0) {
                     throw new Exception('Môn đã được đăng ký phúc khảo.');
                 }
-                $id = maMoi('PK');
+                $id = maTuanTu($con, 'DonPhucKhao', 'maYeuCau', 'PK');
                 $i = q($con, $id);
                 $d = q($con, $r['diemSo']);
                 // Trạng thái ban đầu lấy mặc định từ cơ sở dữ liệu: Đã gửi.

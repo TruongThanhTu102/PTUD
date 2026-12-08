@@ -54,7 +54,7 @@ class clsMCongBo
                             throw new Exception('Nguyện vọng không hợp lệ.');
                         }
                         $hs = q($c, $n['maHoSo']);
-                        $new = q($c, maMoi('KQ'));
+                        $new = q($c, maTuanTu($c, 'KetQuaXetTuyen', 'maKetQua', 'KQ'));
                         if ($data['result'] === 'Đậu' && $c->query("SELECT maKetQua FROM KetQuaXetTuyen WHERE maHoSo=$hs AND ketQua='Đậu' AND maNguyenVong<>$id")->num_rows) {
                             throw new Exception('Hồ sơ đã có nguyện vọng trúng tuyển.');
                         }
@@ -84,7 +84,7 @@ class clsMCongBo
                                WHERE n.maKyTuyenSinh=$k");
                     $gioXet = gioHeThongSQL($c);
                     foreach ($ketQuaTinh as $ketQua) {
-                        $maKetQua = q($c, maMoi('KQ'));
+                        $maKetQua = q($c, maTuanTu($c, 'KetQuaXetTuyen', 'maKetQua', 'KQ'));
                         $maNguyenVong = q($c, $ketQua['maNguyenVong']);
                         $maHoSo = q($c, $ketQua['maHoSo']);
                         $tongDiem = q($c, number_format($ketQua['tongDiem'], 2, '.', ''));

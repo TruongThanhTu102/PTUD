@@ -180,7 +180,7 @@ $thongTin = array(
                 <div class="fields profile-info">
                     <?php
                     $hoSo['maHienThi'] = maHoSoHienThi($hoSo['soHoSo']);
-                    $thongTinHoSo = array('Kỳ tuyển sinh' => 'tenKyTuyenSinh', 'Mã hồ sơ' => 'maHienThi', 'Trạng thái hồ sơ' => 'trangThai', 'Thông tin học tập' => 'thongTinHocTap', 'Đối tượng ưu tiên' => 'doiTuongUuTien', 'Khu vực tuyển sinh' => 'khuVucTuyenSinh', 'Trạng thái ưu tiên' => 'trangThaiUuTien');
+                    $thongTinHoSo = array('Kỳ tuyển sinh' => 'tenKyTuyenSinh', 'Mã hồ sơ' => 'maHienThi', 'Trường THCS' => 'tenTruong', 'Trạng thái hồ sơ' => 'trangThai', 'Thông tin học tập' => 'thongTinHocTap', 'Đối tượng ưu tiên' => 'doiTuongUuTien', 'Khu vực tuyển sinh' => 'khuVucTuyenSinh', 'Trạng thái ưu tiên' => 'trangThaiUuTien');
                     foreach ($thongTinHoSo as $nhan => $cot) { ?>
                         <p><span><?php echo esc($nhan); ?></span><b><?php echo esc(trim((string)($hoSo[$cot] ?? '')) !== '' ? $hoSo[$cot] : 'Chưa cập nhật'); ?></b></p>
                     <?php } ?>

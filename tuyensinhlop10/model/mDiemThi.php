@@ -173,7 +173,7 @@ class clsMDiemThi
                             $roomNumber++;
                             continue;
                         }
-                        $roomId = q($c, maMoi('PT'));
+                        $roomId = q($c, maTuanTu($c, 'PhongThi', 'maPhongThi', 'PT'));
                         $c->query("INSERT INTO PhongThi(maPhongThi,maDiemThi,maKyTuyenSinh,tenPhongThi,sucChua) VALUES($roomId,$id,$k,$roomNameSql,24)");
                         $roomCount++;
                         $roomNumber++;

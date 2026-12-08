@@ -116,24 +116,25 @@ if (gradingAssignment) {
     const fixedTeacher = gradingAssignment.querySelector('input[name="staff"]');
     const subject = gradingAssignment.elements.subject;
     const placeholder = subject.options[0];
-    const syncSubjects = () => {
+    const subjectName = gradingAssignment.dataset.subjectLabel.toLowerCase();
+    const syncSubjects = (autoSelect = false) => {
         const major = teacher?.selectedOptions[0]?.dataset.major || fixedTeacher?.dataset.major || '';
-        let hasSubject = false;
+        let matchingValue = '';
         for (const option of subject.options) {
             if (!option.value) continue;
-            const allowed = major !== '' && option.dataset.major === major;
-            option.hidden = !allowed;
-            option.disabled = !allowed;
-            hasSubject ||= allowed;
-            if (!allowed && option.selected) subject.value = '';
+            option.hidden = false;
+            option.disabled = false;
+            if (major !== '' && option.dataset.major === major && matchingValue === '') {
+                matchingValue = option.value;
+            }
         }
-        const staffName = gradingAssignment.dataset.staffLabel.toLowerCase();
-        const subjectName = gradingAssignment.dataset.subjectLabel.toLowerCase();
-        placeholder.textContent = !(teacher?.value || fixedTeacher?.value) ? 'Chọn ' + staffName + ' trước' :
-            hasSubject ? 'Chọn ' + subjectName : 'Chưa có môn phù hợp';
+        if (autoSelect && matchingValue !== '') {
+            subject.value = matchingValue;
+        }
+        placeholder.textContent = 'Chọn ' + subjectName;
     };
-    teacher?.addEventListener('change', syncSubjects);
-    syncSubjects();
+    teacher?.addEventListener('change', () => syncSubjects(true));
+    syncSubjects(false);
 }
 
 for (const dialog of document.querySelectorAll('.portal-dialog')) {
